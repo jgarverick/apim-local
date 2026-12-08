@@ -33,6 +33,8 @@ public sealed record ConfigSources(string ArtifactsRoot, string? OverridesPath, 
 /// policy fragments/&lt;name&gt;/policy.xml
 /// version sets/&lt;name&gt;/versionSetInformation.json
 /// products/&lt;name&gt;/productInformation.json, policy.xml, apis/&lt;api&gt;/
+/// groups/&lt;name&gt;/groupInformation.json
+/// users/&lt;name&gt;/userInformation.json
 /// subscriptions/&lt;name&gt;/subscriptionInformation.json
 /// apis/&lt;name&gt;[;rev=N]/apiInformation.json, specification.(yaml|json), policy.xml,
 ///                          operations/&lt;operation&gt;/policy.xml
@@ -73,7 +75,11 @@ public sealed class ConfigLoader
         var backends = LoadBackends(root, overrides, local, errors);
         var versionSets = LoadVersionSets(root, errors);
         var products = LoadProducts(root, errors);
+        var groups = LoadGroups(root, local, errors);
+        var users = LoadUsers(root, local, groups, errors);
         var subscriptions = LoadSubscriptions(root, local, warnings, errors);
+        foreach (var subscription in subscriptions.Where(s => s.OwnerId is not null && !users.ContainsKey(s.OwnerId)))
+            warnings.Add($"subscriptions/{subscription.Name}: owner '{subscription.OwnerId}' wasn't found; context.User will be null.");
         var disabled = (local?["disabledPolicies"] as JArray)?.Select(t => t.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase)
                        ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -146,6 +152,8 @@ public sealed class ConfigLoader
             Policies = policies,
             Backends = backends,
             Products = products,
+            Groups = groups,
+            Users = users,
             Subscriptions = subscriptions,
             NamedValues = namedValues,
             Warnings = warnings.Distinct().ToList(),
@@ -434,6 +442,102 @@ public sealed class ConfigLoader
         return result;
     }
 
+    private static Dictionary<string, GroupDefinition> LoadGroups(string root, JObject? local, List<string> errors)
+    {
+        var result = new Dictionary<string, GroupDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in SubDirs(root, "groups"))
+            if (ReadProperties(Path.Combine(dir, "groupInformation.json"), errors) is { } info)
+            {
+                var id = Path.GetFileName(dir);
+                result[id] = new GroupDefinition { Id = id, DisplayName = info.Value<string>("displayName") };
+            }
+
+        if (local?["groups"] is { } groupEntries && groupEntries is not JArray)
+            errors.Add("apim-local.yaml: groups must be a list.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in (local?["groups"] as JArray) ?? new JArray())
+        {
+            if (entry is not JObject group || string.IsNullOrWhiteSpace(group.Value<string>("name")))
+            {
+                errors.Add("apim-local.yaml: each group needs a name.");
+                continue;
+            }
+            var id = group.Value<string>("name")!;
+            if (!seen.Add(id))
+            {
+                errors.Add($"apim-local.yaml: duplicate group '{id}'.");
+                continue;
+            }
+            if (!result.TryGetValue(id, out var existing)) result[id] = existing = new GroupDefinition { Id = id };
+            existing.DisplayName = group.Value<string>("displayName") ?? existing.DisplayName;
+        }
+        return result;
+    }
+
+    private static Dictionary<string, UserDefinition> LoadUsers(string root, JObject? local,
+        IReadOnlyDictionary<string, GroupDefinition> groups, List<string> errors)
+    {
+        var result = new Dictionary<string, UserDefinition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in SubDirs(root, "users"))
+            if (ReadProperties(Path.Combine(dir, "userInformation.json"), errors) is { } info)
+            {
+                var id = Path.GetFileName(dir);
+                var user = new UserDefinition { Id = id };
+                ApplyUser(user, info, $"users/{id}/userInformation.json", errors);
+                result[id] = user;
+            }
+
+        if (local?["users"] is { } userEntries && userEntries is not JArray)
+            errors.Add("apim-local.yaml: users must be a list.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in (local?["users"] as JArray) ?? new JArray())
+        {
+            if (entry is not JObject info || string.IsNullOrWhiteSpace(info.Value<string>("name")))
+            {
+                errors.Add("apim-local.yaml: each user needs a name.");
+                continue;
+            }
+            var id = info.Value<string>("name")!;
+            if (!seen.Add(id))
+            {
+                errors.Add($"apim-local.yaml: duplicate user '{id}'.");
+                continue;
+            }
+            if (!result.TryGetValue(id, out var user)) result[id] = user = new UserDefinition { Id = id };
+            ApplyUser(user, info, $"apim-local.yaml: user '{id}'", errors);
+        }
+        foreach (var user in result.Values)
+            foreach (var group in user.GroupIds.Where(g => !groups.ContainsKey(g)))
+                errors.Add($"user '{user.Id}': group '{group}' wasn't found.");
+        return result;
+    }
+
+    private static void ApplyUser(UserDefinition user, JObject info, string source, List<string> errors)
+    {
+        user.Email = info.Value<string>("email") ?? user.Email;
+        user.FirstName = info.Value<string>("firstName") ?? user.FirstName;
+        user.LastName = info.Value<string>("lastName") ?? user.LastName;
+        user.Note = info.Value<string>("note") ?? user.Note;
+        if (info["registrationDate"] is { Type: not JTokenType.Null } date)
+        {
+            if (DateTime.TryParse(date.ToString(), out var parsed)) user.RegistrationDate = parsed;
+            else errors.Add($"{source}: invalid registrationDate.");
+        }
+        if (info["groups"] is { Type: not JTokenType.Null } groupToken)
+        {
+            if (groupToken is JArray groupArray && groupArray.All(g => g.Type == JTokenType.String && !string.IsNullOrWhiteSpace(g.Value<string>())))
+                user.GroupIds = groupArray.Select(g => g.Value<string>()!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            else errors.Add($"{source}: groups must be a list of group names.");
+        }
+        if (info["identities"] is { Type: not JTokenType.Null } identityToken)
+        {
+            if (identityToken is JArray identityArray && identityArray.All(i => i is JObject o &&
+                !string.IsNullOrWhiteSpace(o.Value<string>("id")) && !string.IsNullOrWhiteSpace(o.Value<string>("provider"))))
+                user.Identities = identityArray.Select(i => new UserIdentityDefinition(i.Value<string>("id")!, i.Value<string>("provider")!)).ToList();
+            else errors.Add($"{source}: identities must be a list of objects with id and provider.");
+        }
+    }
+
     /// <summary>
     /// Extracts don't contain subscription keys, so keys come from the local overlay. An overlay entry whose
     /// name matches an extracted subscription inherits its scope; other entries need their own scope.
@@ -470,6 +574,7 @@ public sealed class ConfigLoader
                 SecondaryKey = entry.Value<string>("secondaryKey"),
                 Scope = SubscriptionDefinition.NormalizeScope(scope),
                 State = info?.Value<string>("state") ?? "active",
+                OwnerId = NormalizeOwnerId(entry.Value<string>("ownerId") ?? info?.Value<string>("ownerId")),
             });
             keyed.Add(name);
         }
@@ -479,6 +584,12 @@ public sealed class ConfigLoader
             warnings.Add($"Subscriptions without a local key can't be used: {string.Join(", ", withoutKeys)}. Add keys under subscriptions in apim-local.yaml.");
 
         return result;
+    }
+
+    private static string? NormalizeOwnerId(string? ownerId)
+    {
+        if (string.IsNullOrWhiteSpace(ownerId)) return null;
+        return ownerId.Trim().TrimEnd('/').Split('/').Last();
     }
 
     // ------------------------------------------------------------------ Policy merging and parsing

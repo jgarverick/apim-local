@@ -90,6 +90,9 @@ reads local settings from `apim-local.yaml` in the repository root.
     ./scripts/smoke.sh
     ```
 
+    To test user and group mapping in an isolated gateway, run
+    `bash scripts/test-identity.sh` (requires `jq`).
+
 ## What the gateway reads
 
 The gateway reads the folder layout that the APIOps extractor writes:
@@ -105,6 +108,8 @@ artifacts/
 │   ├── productInformation.json
 │   ├── policy.xml                              Product-scope policy
 │   └── apis/<api-name>/                        APIs in the product (apis.json in older extracts)
+├── groups/<name>/groupInformation.json
+├── users/<name>/userInformation.json
 ├── subscriptions/<name>/subscriptionInformation.json
 └── apis/<name>[;rev=N]/
     ├── apiInformation.json
@@ -125,6 +130,7 @@ Other folders, such as loggers, diagnostics, tags, and gateways, are ignored.
 | Version sets | `Segment` adds the version to the path. `Header` and `Query` select the API by the version header or query parameter. |
 | Products | Product policies apply between global and API scope, but only when the caller's subscription belongs to that product. |
 | Subscriptions | Scopes come from the extract. Keys come from `apim-local.yaml`, because extracts don't include them. |
+| Users and groups | User profiles and groups can be read from artifacts or defined locally. A subscription's owner is available as `context.User`, including explicitly configured group memberships and identities. |
 | Named values | Policies refer to named values by display name, like APIM. Secret and Key Vault values come from `apim-local.yaml`. |
 | Backends | `set-backend-service backend-id` uses the backend URL, and adds any credential headers and query parameters it defines. |
 
@@ -150,10 +156,28 @@ services. Every section is optional:
 subscriptions:
   - name: starter-subscription
     key: starter-key
+    ownerId: local-alice
   - name: local-dev
     key: local-dev-key
     secondaryKey: local-dev-key-2
     scope: all
+
+# Group names match artifact folder names. Local entries can add or override groups.
+groups:
+  - name: partners
+    displayName: Partners
+
+# Local users can supplement user artifacts. Groups and identities replace the corresponding
+# extracted lists when supplied; they are not inferred from bearer tokens.
+users:
+  - name: local-alice
+    email: alice@example.test
+    firstName: Alice
+    lastName: Example
+    groups: [partners]
+    identities:
+      - provider: local
+        id: alice
 
 # Values for secret and Key Vault named values, or local replacements for any named value.
 namedValues:
@@ -179,6 +203,14 @@ disabledPolicies:
 > commit a copy without secrets and supply the rest with a publisher override file and
 > environment variables.
 
+The `ownerId` on a local subscription overrides its extracted `ownerId`; either a user name
+or an ARM user resource ID is accepted. If the owner is missing or cannot be found,
+`context.User` is null (and an unresolved owner produces a warning). Memberships are
+explicit: built-in groups are not assigned automatically, and unknown groups fail the reload.
+User identities are descriptive metadata, not authentication providers. Neither these mappings
+nor group membership enforce product access, authenticate a caller, or link JWT subjects to users.
+The existing token endpoint remains a development token minter, not an identity provider.
+
 ## Control surface
 
 The gateway serves a control surface at `http://localhost:8080/_local/ui`. It's a single page
@@ -196,9 +228,9 @@ Run-time changes from **Controls** last until the gateway restarts. To turn a po
 permanently, add it to `disabledPolicies` in `apim-local.yaml`.
 
 > [!NOTE]
-> The control surface shows subscription keys, tokens, and named values, including secrets from
-> `apim-local.yaml`. It's meant for local development only, so don't expose the gateway's port
-> beyond your machine.
+> The control surface and local API expose subscription keys, tokens, user information, and
+> named values, including secrets from `apim-local.yaml`. They're meant for local development
+> only, so don't expose the gateway's port beyond your machine.
 
 ## How it works
 
@@ -254,7 +286,7 @@ also skipped with a warning, so existing artifacts still load.
 ## Policy expressions
 
 Expressions see a `context` object with the same shape as APIM's, including `Request`,
-`Response`, `Variables`, `Api`, `Operation`, `Product`, `Subscription`, `LastError`,
+`Response`, `Variables`, `Api`, `Operation`, `Product`, `Subscription`, `User`, `LastError`,
 `RequestId`, and `Elapsed`. These helpers work as they do in APIM:
 
 -   `Headers.GetValueOrDefault(name, default)` returns comma-joined values.
@@ -277,7 +309,7 @@ as they are.
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /_local/ui` | The control surface. |
-| `GET /_local/status` | Sources, routes, products, subscriptions, warnings, and load errors. Same as `/_local/api/config`. |
+| `GET /_local/status` | Sources, routes, products, subscriptions, users, groups, warnings, and load errors. Same as `/_local/api/config`. |
 | `POST /_local/reload` | Reloads on demand. |
 | `GET /_local/token` | Mints an HS256 token signed with the `jwt-signing-key` named value. Query parameters: `sub`, `aud`, `iss`, `roles`, `scp`, and `ttl` (a negative value mints an expired token). |
 | `POST /_local/token` | Same, with a JSON body: `{ "sub", "aud", "iss", "ttl", "claims": { ... } }`. |
@@ -335,7 +367,8 @@ message, and status code. The pipeline sets `context.LastError` and runs `on-err
 
 ## Known differences from APIM
 
--   Users and groups aren't modeled, so `context.User` is `null`.
+-   User/group membership is configured explicitly; the gateway doesn't emulate the developer
+    portal, group-based product access, or authentication providers.
 -   `send-request`, `send-one-way-request`, `retry`, `wait`, `validate-content`, and the
     `authentication-*` policies aren't implemented yet.
 -   Operations for SOAP and WADL APIs aren't read; every request uses the API-level policy.

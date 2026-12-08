@@ -34,7 +34,7 @@ public sealed class GatewayContext
     public ApiInfo Api { get; }
     public OperationInfo Operation { get; }
     public SubscriptionInfo? Subscription { get; internal set; }
-    public UserInfo? User => null;
+    public UserInfo? User { get; internal set; }
     public ProductInfo? Product { get; internal set; }
     public DeploymentInfo Deployment { get; } = new();
     public LastErrorInfo? LastError { get; internal set; }
@@ -213,7 +213,14 @@ public sealed class UserInfo
     public string Email { get; init; } = string.Empty;
     public string FirstName { get; init; } = string.Empty;
     public string LastName { get; init; } = string.Empty;
+    public string? Note { get; init; }
+    public DateTime RegistrationDate { get; init; }
+    public IReadOnlyList<GroupInfo> Groups { get; init; } = Array.Empty<GroupInfo>();
+    public IReadOnlyList<UserIdentityInfo> Identities { get; init; } = Array.Empty<UserIdentityInfo>();
 }
+
+public sealed record GroupInfo(string Id, string Name);
+public sealed record UserIdentityInfo(string Id, string Provider);
 
 public sealed class ProductInfo
 {

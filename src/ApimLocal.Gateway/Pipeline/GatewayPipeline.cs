@@ -218,6 +218,21 @@ public sealed class GatewayPipeline
                     PrimaryKey = subscription.Key,
                     SecondaryKey = subscription.SecondaryKey,
                 };
+                if (subscription.OwnerId is { } ownerId && snapshot.Users.TryGetValue(ownerId, out var user))
+                {
+                    context.User = new UserInfo
+                    {
+                        Id = user.Id,
+                        Email = user.Email ?? string.Empty,
+                        FirstName = user.FirstName ?? string.Empty,
+                        LastName = user.LastName ?? string.Empty,
+                        Note = user.Note,
+                        RegistrationDate = user.RegistrationDate ?? default,
+                        Groups = user.GroupIds.Select(id => snapshot.Groups[id])
+                            .Select(g => new GroupInfo(g.Id, g.DisplayName ?? g.Id)).ToArray(),
+                        Identities = user.Identities.Select(i => new UserIdentityInfo(i.Id, i.Provider)).ToArray(),
+                    };
+                }
                 if (product is not null) context.Product = new ProductInfo { Id = product.Id, Name = product.DisplayName ?? product.Id };
                 break;
             }

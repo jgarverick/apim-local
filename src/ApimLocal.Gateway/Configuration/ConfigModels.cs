@@ -80,6 +80,26 @@ public sealed class ProductDefinition
     public HashSet<string> ApiNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+public sealed class GroupDefinition
+{
+    public string Id { get; set; } = string.Empty;
+    public string? DisplayName { get; set; }
+}
+
+public sealed class UserDefinition
+{
+    public string Id { get; set; } = string.Empty;
+    public string? Email { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Note { get; set; }
+    public DateTime? RegistrationDate { get; set; }
+    public List<string> GroupIds { get; set; } = new();
+    public List<UserIdentityDefinition> Identities { get; set; } = new();
+}
+
+public sealed record UserIdentityDefinition(string Id, string Provider);
+
 /// <summary>A subscription with a key. Scope is <c>all</c>, <c>apis/&lt;name&gt;</c>, or <c>products/&lt;name&gt;</c>.</summary>
 public sealed class SubscriptionDefinition
 {
@@ -89,6 +109,7 @@ public sealed class SubscriptionDefinition
     public string? SecondaryKey { get; set; }
     public string Scope { get; set; } = "all";
     public string State { get; set; } = "active";
+    public string? OwnerId { get; set; }
 
     /// <summary>Converts an ARM scope such as <c>/products/starter</c>, <c>/apis/orders</c>, or <c>/apis</c> to the short form.</summary>
     public static string NormalizeScope(string? scope)

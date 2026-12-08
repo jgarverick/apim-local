@@ -13,6 +13,8 @@ public sealed class GatewaySnapshot
         Policies = new Dictionary<(string, string, string), PolicyDocument>(),
         Backends = new Dictionary<string, BackendDefinition>(),
         Products = new Dictionary<string, ProductDefinition>(),
+        Groups = new Dictionary<string, GroupDefinition>(),
+        Users = new Dictionary<string, UserDefinition>(),
         Subscriptions = Array.Empty<SubscriptionDefinition>(),
         NamedValues = new Dictionary<string, string>(),
         Warnings = Array.Empty<string>(),
@@ -29,6 +31,8 @@ public sealed class GatewaySnapshot
 
     public required IReadOnlyDictionary<string, BackendDefinition> Backends { get; init; }
     public required IReadOnlyDictionary<string, ProductDefinition> Products { get; init; }
+    public required IReadOnlyDictionary<string, GroupDefinition> Groups { get; init; }
+    public required IReadOnlyDictionary<string, UserDefinition> Users { get; init; }
     public required IReadOnlyList<SubscriptionDefinition> Subscriptions { get; init; }
     public required IReadOnlyDictionary<string, string> NamedValues { get; init; }
     public required IReadOnlyList<string> Warnings { get; init; }
