@@ -1,0 +1,37 @@
+<!-- Global (All APIs) policy. Runs for every API through <base />. -->
+<policies>
+  <inbound>
+    <cors allow-credentials="false">
+      <allowed-origins>
+        <origin>http://localhost:3000</origin>
+      </allowed-origins>
+      <allowed-methods>
+        <method>GET</method>
+        <method>POST</method>
+      </allowed-methods>
+      <allowed-headers>
+        <header>*</header>
+      </allowed-headers>
+    </cors>
+    <set-header name="x-correlation-id" exists-action="skip">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <forward-request timeout="30" />
+  </backend>
+  <outbound>
+    <set-header name="x-correlation-id" exists-action="override">
+      <value>@(context.Request.Headers.GetValueOrDefault("x-correlation-id", ""))</value>
+    </set-header>
+    <set-header name="x-powered-by" exists-action="delete" />
+  </outbound>
+  <on-error>
+    <set-header name="x-error-source" exists-action="override">
+      <value>@(context.LastError.Source)</value>
+    </set-header>
+    <set-header name="x-error-reason" exists-action="override">
+      <value>@(context.LastError.Reason)</value>
+    </set-header>
+  </on-error>
+</policies>

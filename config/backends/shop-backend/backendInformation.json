@@ -1,0 +1,14 @@
+{
+  "properties": {
+    "description": "Shop service",
+    "protocol": "http",
+    "url": "https://shop.internal.contoso.com",
+    "credentials": {
+      "header": {
+        "x-backend-auth": [
+          "shop-backend-credential"
+        ]
+      }
+    }
+  }
+}

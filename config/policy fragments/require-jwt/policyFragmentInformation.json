@@ -1,0 +1,5 @@
+{
+  "properties": {
+    "description": "Validates the bearer token and stores it in the jwt variable."
+  }
+}

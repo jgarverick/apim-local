@@ -1,0 +1,46 @@
+openapi: 3.0.1
+info:
+  title: Shop API
+  version: '1.0'
+paths:
+  /orders/{orderId}:
+    get:
+      operationId: get-order
+      summary: Get order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The order.
+  /orders:
+    post:
+      operationId: create-order
+      summary: Create order
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Created.
+  /products:
+    get:
+      operationId: list-products
+      summary: List products
+      responses:
+        '200':
+          description: Products.
+          content:
+            application/json:
+              example:
+                - sku: CYD-001
+                  name: Cheap Yellow Display
+                  price: 14.99
+                - sku: RPI-004
+                  name: Raspberry Pi 4
+                  price: 55.0

@@ -1,0 +1,21 @@
+<!-- Product-scope policy. Applies only when the caller's subscription belongs to the Starter product. -->
+<policies>
+  <inbound>
+    <base />
+    <rate-limit-by-key calls="5" renewal-period="30"
+                       counter-key="@(context.Subscription.Id)"
+                       remaining-calls-header-name="x-ratelimit-remaining" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <set-header name="x-product" exists-action="override">
+      <value>@(context.Product.Name)</value>
+    </set-header>
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

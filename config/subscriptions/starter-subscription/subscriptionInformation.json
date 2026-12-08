@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "displayName": "Starter subscription",
+    "scope": "/products/starter",
+    "allowTracing": false,
+    "state": "active"
+  }
+}

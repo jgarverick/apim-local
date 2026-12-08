@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>apim-local</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23831B84'/%3E%3Cpath d='M9 22l7-12 7 12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0e1014; --panel: #151820; --panel-2: #1b1f28; --panel-3: #222733; --border: #2a2f3b; --border-strong: #3a4150;
+  --text: #e5e7ec; --muted: #949cab; --faint: #6b7383;
+  --brand: #831B84; --accent: #c977ca; --accent-soft: rgba(201,119,202,.14);
+  --ok: #3fb950; --warn: #d29922; --err: #f85149; --info: #58a6ff; --teal: #39c5cf;
+  --ok-soft: rgba(63,185,80,.13); --warn-soft: rgba(210,153,34,.14); --err-soft: rgba(248,81,73,.13); --info-soft: rgba(88,166,255,.13);
+  --s-global: #58a6ff; --s-product: #d29922; --s-api: #3fb950; --s-operation: #c977ca; --s-fragment: #39c5cf; --s-other: #949cab;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --radius: 8px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --panel-2: #f8f9fb; --panel-3: #eef0f4; --border: #e2e5ea; --border-strong: #cdd2da;
+    --text: #1b1f26; --muted: #5a6372; --faint: #8a92a0;
+    --accent: #831B84; --accent-soft: rgba(131,27,132,.09);
+    --ok: #1a7f37; --warn: #9a6700; --err: #cf222e; --info: #0969da; --teal: #0e7f8a;
+    --ok-soft: rgba(26,127,55,.09); --warn-soft: rgba(154,103,0,.1); --err-soft: rgba(207,34,46,.08); --info-soft: rgba(9,105,218,.08);
+    --s-global: #0969da; --s-product: #9a6700; --s-api: #1a7f37; --s-operation: #831B84; --s-fragment: #0e7f8a; --s-other: #5a6372;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13.5px/1.45 var(--sans); display: grid; grid-template-rows: 48px 1fr; grid-template-columns: 196px 1fr; grid-template-areas: "top top" "nav main"; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+button { font: inherit; color: inherit; }
+input, select, textarea { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; }
+label { color: var(--muted); font-size: 12px; display: block; margin-bottom: 4px; }
+
+/* ---------- Top bar and nav ---------- */
+header.top { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.logo { display: flex; align-items: center; gap: 9px; font-weight: 650; letter-spacing: -.01em; }
+.logo svg { width: 22px; height: 22px; }
+.logo small { color: var(--muted); font-weight: 400; }
+.top .spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--panel-3); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.err { background: var(--err-soft); color: var(--err); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.dot.live { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.dot.down { background: var(--err); }
+nav.side { grid-area: nav; border-right: 1px solid var(--border); background: var(--panel); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+nav.side a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; }
+nav.side a:hover { background: var(--panel-3); color: var(--text); text-decoration: none; }
+nav.side a.active { background: var(--accent-soft); color: var(--accent); }
+nav.side a svg { width: 16px; height: 16px; flex: none; }
+nav.side .badge { margin-left: auto; font-size: 11px; background: var(--panel-3); color: var(--muted); padding: 0 7px; border-radius: 999px; }
+nav.side .foot { margin-top: auto; color: var(--faint); font-size: 11.5px; padding: 8px 10px; }
+main { grid-area: main; overflow: auto; min-width: 0; }
+.view { display: none; padding: 20px 24px 40px; }
+.view.active { display: block; }
+.view.fill { padding: 0; height: 100%; }
+.view.fill.active { display: flex; }
+h1 { font-size: 18px; margin: 0 0 4px; font-weight: 650; letter-spacing: -.01em; }
+h2 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+h3 { font-size: 12px; margin: 0 0 8px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sub { color: var(--muted); margin: 0 0 18px; }
+
+/* ---------- Buttons and controls ---------- */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--panel-2); cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--panel-3); }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn.primary:hover { filter: brightness(1.12); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost:hover { background: var(--panel-3); color: var(--text); }
+.btn.danger { color: var(--err); }
+.btn.sm { padding: 3px 9px; font-size: 12px; }
+.btn svg { width: 14px; height: 14px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel-2); padding: 4px 10px; cursor: pointer; font-size: 12px; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.switch { position: relative; width: 32px; height: 18px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: var(--border-strong); border-radius: 999px; transition: .15s; cursor: pointer; }
+.switch span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .15s; }
+.switch input:checked + span { background: var(--ok); }
+.switch input:checked + span::before { transform: translateX(14px); }
+.switch input:disabled + span { opacity: .45; cursor: not-allowed; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Cards, tables, callouts ---------- */
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.grid { display: grid; gap: 14px; }
+.stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 16px; }
+.stat .n { font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
+.stat .l { color: var(--muted); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: var(--panel-2); }
+tr.sel td { background: var(--accent-soft) !important; }
+.callout { border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; border: 1px solid; }
+.callout.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); }
+.callout.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.callout.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); }
+.callout .t { font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.callout ul { margin: 4px 0 0; padding-left: 18px; }
+.callout li { margin: 2px 0; font-family: var(--mono); font-size: 12px; word-break: break-word; }
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.empty { color: var(--muted); text-align: center; padding: 40px 20px; }
+.empty svg { width: 34px; height: 34px; opacity: .5; display: block; margin: 0 auto 10px; }
+.tag { display: inline-block; padding: 0 7px; border-radius: 4px; font-size: 11.5px; background: var(--panel-3); color: var(--muted); margin: 1px 2px 1px 0; white-space: nowrap; }
+.tag.accent { background: var(--accent-soft); color: var(--accent); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.err { background: var(--err-soft); color: var(--err); }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.m { display: inline-block; min-width: 52px; text-align: center; font: 600 11px/18px var(--mono); border-radius: 4px; padding: 0 5px; }
+.m-GET { background: var(--ok-soft); color: var(--ok); }
+.m-POST { background: var(--info-soft); color: var(--info); }
+.m-PUT, .m-PATCH { background: var(--warn-soft); color: var(--warn); }
+.m-DELETE { background: var(--err-soft); color: var(--err); }
+.m-OTHER { background: var(--panel-3); color: var(--muted); }
+.st { font: 600 12px var(--mono); }
+.st-2 { color: var(--ok); } .st-3 { color: var(--info); } .st-4 { color: var(--warn); } .st-5 { color: var(--err); }
+
+/* ---------- Requests view ---------- */
+.split { display: grid; grid-template-columns: minmax(380px, 42%) 1fr; height: 100%; width: 100%; min-height: 0; }
+.split > * { min-height: 0; overflow: auto; }
+.list-pane { border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.list-pane .toolbar { padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.list-pane .toolbar input { flex: 1; min-width: 120px; }
+.list-scroll { overflow: auto; flex: 1; }
+.req td { padding: 6px 10px; font-size: 12.5px; }
+.req .path { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.req .op { color: var(--faint); font-size: 11.5px; }
+.req .time { color: var(--faint); font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+.req .ms { color: var(--muted); font-family: var(--mono); font-size: 11.5px; text-align: right; white-space: nowrap; }
+tr.flash td { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+.detail-pane { padding: 18px 22px 40px; }
+.detail-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.detail-head .path { font: 600 14px var(--mono); word-break: break-all; }
+.meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 14px; align-items: center; }
+.sec-title { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 8px; }
+
+/* Timeline */
+.tl { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+.tl-row { display: grid; grid-template-columns: 76px minmax(150px, 1.1fr) minmax(130px, 1fr) minmax(120px, 1.3fr) 62px; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.tl-row:last-child { border-bottom: 0; }
+.tl-row.head { background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.tl-row .sec { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.sec-inbound { color: var(--info); } .sec-backend { color: var(--teal); } .sec-outbound { color: var(--ok); } .sec-on-error { color: var(--err); }
+.tl-row .name { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-row .src { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.tl-row .bar { position: relative; height: 10px; background: var(--panel-3); border-radius: 3px; }
+.tl-row .bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; min-width: 2px; }
+.bar .b-inbound { background: var(--info); } .bar .b-backend { background: var(--teal); } .bar .b-outbound { background: var(--ok); } .bar .b-on-error { background: var(--err); }
+.tl-row .dur { text-align: right; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.tl-row.st-error { background: var(--err-soft); }
+.tl-row.st-skipped .name, .tl-row.st-disabled .name { color: var(--faint); text-decoration: line-through; }
+.tl-note { grid-column: 2 / -1; font-size: 12px; color: var(--muted); font-family: var(--mono); word-break: break-word; margin-top: -2px; }
+.tl-row.st-error .tl-note { color: var(--err); }
+.sdot { width: 8px; height: 8px; border-radius: 2px; flex: none; display: inline-block; }
+.sc-global { background: var(--s-global); } .sc-product { background: var(--s-product); } .sc-api { background: var(--s-api); }
+.sc-operation { background: var(--s-operation); } .sc-fragment { background: var(--s-fragment); } .sc-other { background: var(--s-other); }
+
+/* Stages */
+.stages { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; overflow-x: auto; }
+.stages button { border: 0; background: none; padding: 8px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 500; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.stages button.on { color: var(--accent); border-bottom-color: var(--accent); }
+.stages button:disabled { opacity: .4; cursor: default; }
+.stages .arrow { color: var(--faint); align-self: center; padding: 0 2px; }
+.startline { font-family: var(--mono); font-size: 12.5px; padding: 8px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; word-break: break-all; }
+.hdrs td { font-family: var(--mono); font-size: 12px; padding: 4px 10px; word-break: break-all; }
+.hdrs td:first-child { color: var(--muted); white-space: nowrap; width: 1%; padding-right: 18px; }
+.hdrs tr.added td { background: var(--ok-soft); }
+.hdrs tr.changed td { background: var(--warn-soft); }
+.hdrs tr.removed td { background: var(--err-soft); text-decoration: line-through; color: var(--muted); }
+.chg { font-size: 10.5px; font-family: var(--sans); font-weight: 600; margin-left: 6px; text-transform: uppercase; }
+.added .chg { color: var(--ok); } .changed .chg { color: var(--warn); } .removed .chg { color: var(--err); }
+pre.body { margin: 0; padding: 12px 14px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; font: 12.5px/1.5 var(--mono); overflow: auto; max-height: 460px; white-space: pre-wrap; word-break: break-word; }
+.j-k { color: var(--info); } .j-s { color: var(--ok); } .j-n { color: var(--warn); } .j-b { color: var(--accent); }
+
+/* ---------- Policies view ---------- */
+.pol-controls { display: grid; grid-template-columns: repeat(3, minmax(160px, 1fr)) auto; gap: 12px; align-items: end; margin-bottom: 14px; }
+.pol-controls select { width: 100%; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 12px; align-items: center; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chain { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12px; }
+.chain .lnk { padding: 2px 8px; border-radius: 4px; background: var(--panel-3); font-family: var(--mono); font-size: 11.5px; display: inline-flex; gap: 6px; align-items: center; }
+.chain .lnk.none { opacity: .45; text-decoration: line-through; }
+.xml { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); font: 12.5px/1.6 var(--mono); overflow: auto; }
+.xl { display: grid; grid-template-columns: 4px 1fr minmax(180px, auto); align-items: start; }
+.xl:hover { background: var(--panel-2); }
+.xl .g { align-self: stretch; }
+.xl .c { padding: 0 12px; white-space: pre-wrap; word-break: break-word; }
+.xl .s { padding: 0 12px; color: var(--faint); font-size: 11px; text-align: right; white-space: nowrap; }
+.xl .s.same { opacity: .45; }
+.xml.nosrc .xl { grid-template-columns: 4px 1fr; }
+.xml.nosrc .xl .s { display: none; }
+.xl.secline { background: var(--panel-2); border-top: 1px solid var(--border); }
+.xl.secline:first-child { border-top: 0; }
+.xl.off .c { opacity: .5; text-decoration: line-through; }
+.x-tag { color: var(--info); } .x-attr { color: var(--accent); } .x-val { color: var(--ok); } .x-expr { color: var(--warn); } .x-p { color: var(--faint); }
+.offtag { font: 600 10.5px var(--sans); color: var(--warn); margin-left: 8px; text-decoration: none; display: inline-block; }
+
+/* ---------- Console view ---------- */
+.console { display: grid; grid-template-columns: minmax(360px, 440px) 1fr; height: 100%; width: 100%; min-height: 0; }
+.console > * { overflow: auto; min-height: 0; }
+.c-form { border-right: 1px solid var(--border); padding: 18px 18px 40px; background: var(--panel); }
+.c-form .fld { margin-bottom: 14px; }
+.c-form input, .c-form select, .c-form textarea { width: 100%; }
+.c-url { display: flex; gap: 6px; }
+.c-url select { width: 100px; flex: none; }
+.kv { display: grid; grid-template-columns: 1fr 1.4fr 28px; gap: 6px; margin-bottom: 6px; }
+.kv button { border: 0; background: none; color: var(--faint); cursor: pointer; font-size: 16px; line-height: 1; }
+.kv button:hover { color: var(--err); }
+.fs { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 14px; }
+.fs-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-weight: 600; font-size: 12.5px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.c-out { padding: 18px 22px 40px; }
+.hint { font-size: 11.5px; color: var(--faint); margin-top: 4px; }
+.resp-head { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.resp-head .st { font-size: 16px; }
+
+/* ---------- Controls view ---------- */
+.ctrl-grid { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+.toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 18px; }
+.toggle { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-family: var(--mono); font-size: 12.5px; }
+.toggle .why { font-family: var(--sans); font-size: 11px; color: var(--warn); }
+.kvt td:first-child { color: var(--muted); white-space: nowrap; width: 1%; padding-right: 20px; }
+.kvt td { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+
+/* ---------- Misc ---------- */
+.toast-wrap { position: fixed; bottom: 18px; right: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 10; }
+.toast { background: var(--panel-3); border: 1px solid var(--border-strong); border-left: 3px solid var(--accent); padding: 9px 14px; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: 380px; animation: slide .2s ease-out; }
+.toast.err { border-left-color: var(--err); } .toast.ok { border-left-color: var(--ok); }
+@keyframes slide { from { transform: translateY(8px); opacity: 0; } }
+details > summary { cursor: pointer; list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+.ops td { padding: 4px 10px; }
+.copy { cursor: pointer; color: var(--faint); border: 0; background: none; padding: 2px 4px; border-radius: 4px; }
+.copy:hover { color: var(--text); background: var(--panel-3); }
+kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--panel-2); color: var(--muted); }
+@media (max-width: 1000px) {
+  body { grid-template-columns: 58px 1fr; }
+  nav.side a span, nav.side .badge, nav.side .foot { display: none; }
+  .split, .console { grid-template-columns: 1fr; }
+  .pol-controls { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">
+    <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#831B84"/><path d="M9 22l7-12 7 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    apim-local <small>control surface</small>
+  </div>
+  <div class="spacer"></div>
+  <span id="cfgPill" class="pill">Loading…</span>
+  <span id="livePill" class="pill" title="Live request feed"><span id="liveDot" class="dot"></span><span id="liveText">Connecting</span></span>
+  <button class="btn sm" id="reloadBtn" title="Reload configuration">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>Reload
+  </button>
+</header>
+
+<nav class="side">
+  <a href="#/overview" data-view="overview"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>Overview</span></a>
+  <a href="#/requests" data-view="requests"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h12M2 12h8"/></svg><span>Requests</span><span class="badge" id="reqBadge">0</span></a>
+  <a href="#/policies" data-view="policies"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 4L2 8l3 4M11 4l3 4-3 4M9 3L7 13"/></svg><span>Policies</span></a>
+  <a href="#/console" data-view="console"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3l10 5-10 5 2-5-2-5zM5 8h8"/></svg><span>Console</span></a>
+  <a href="#/controls" data-view="controls"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.6" fill="var(--panel)"/><circle cx="10" cy="8" r="1.6" fill="var(--panel)"/><circle cx="5" cy="12" r="1.6" fill="var(--panel)"/></svg><span>Controls</span></a>
+  <div class="foot" id="navFoot"></div>
+</nav>
+
+<main>
+  <!-- Overview -->
+  <section class="view" id="v-overview"></section>
+
+  <!-- Requests -->
+  <section class="view fill" id="v-requests">
+    <div class="split">
+      <div class="list-pane">
+        <div class="toolbar">
+          <input id="reqFilter" placeholder="Filter by path, API, operation, or reason" aria-label="Filter requests">
+          <div class="seg" id="reqStatus">
+            <button data-s="" class="on">All</button><button data-s="2">2xx</button><button data-s="4">4xx</button><button data-s="5">5xx</button>
+          </div>
+          <button class="btn sm ghost" id="pauseBtn" title="Pause the live feed">Pause</button>
+          <button class="btn sm ghost danger" id="clearBtn" title="Clear the request log">Clear</button>
+        </div>
+        <div class="list-scroll"><table class="req"><tbody id="reqRows"></tbody></table><div id="reqEmpty"></div></div>
+      </div>
+      <div class="detail-pane" id="reqDetail"></div>
+    </div>
+  </section>
+
+  <!-- Policies -->
+  <section class="view" id="v-policies">
+    <h1>Effective policy</h1>
+    <p class="sub">The merged policy for one operation, after <code>&lt;base /&gt;</code>, fragments, and named values are resolved. Each line shows which file it came from.</p>
+    <div class="pol-controls">
+      <div><label for="polApi">API</label><select id="polApi"></select></div>
+      <div><label for="polOp">Operation</label><select id="polOp"></select></div>
+      <div><label for="polProduct">Product (from the caller's subscription)</label><select id="polProduct"></select></div>
+      <div class="toolbar">
+        <label class="toggle" style="margin:0;font-family:var(--sans)"><span class="switch"><input type="checkbox" id="polSrc" checked><span></span></span>Sources</label>
+        <button class="btn sm" id="polCopy">Copy XML</button>
+        <button class="btn sm" id="polTry">Try it</button>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="sdot sc-global"></i>Global</span><span><i class="sdot sc-product"></i>Product</span><span><i class="sdot sc-api"></i>API</span>
+      <span><i class="sdot sc-operation"></i>Operation</span><span><i class="sdot sc-fragment"></i>Fragment</span>
+    </div>
+    <div class="chain" id="polChain"></div>
+    <div id="polXml"></div>
+  </section>
+
+  <!-- Console -->
+  <section class="view fill" id="v-console">
+    <div class="console">
+      <form class="c-form" id="cForm" autocomplete="off">
+        <h1>Console</h1>
+        <p class="sub" style="margin-bottom:14px">Send a request through the gateway and see its trace.</p>
+        <div class="fld"><label for="cOp">Operation</label><select id="cOp"></select></div>
+        <div id="cParams"></div>
+        <div class="fld">
+          <label for="cPath">Request</label>
+          <div class="c-url">
+            <select id="cMethod"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select>
+            <input id="cPath" class="mono" placeholder="/path?query" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="fs">
+          <div class="fs-h">Subscription key</div>
+          <select id="cSub"></select>
+          <input id="cSubCustom" class="mono" placeholder="Key" style="margin-top:6px;display:none">
+          <div class="hint" id="cSubHint"></div>
+        </div>
+
+        <div class="fs">
+          <div class="fs-h">Authorization
+            <div class="seg" id="cAuthMode"><button type="button" data-a="none" class="on">None</button><button type="button" data-a="mint">Dev token</button><button type="button" data-a="raw">Header</button></div>
+          </div>
+          <div id="cAuthMint" style="display:none">
+            <div class="row2">
+              <div><label for="tSub">sub</label><input id="tSub" value="dev-user"></div>
+              <div><label for="tTtl">Expires in (seconds)</label><input id="tTtl" type="number" value="3600"></div>
+              <div><label for="tAud">aud</label><input id="tAud"></div>
+              <div><label for="tIss">iss</label><input id="tIss"></div>
+            </div>
+            <div style="margin-top:8px"><label for="tClaims">Extra claims (JSON)</label><textarea id="tClaims" rows="2" spellcheck="false">{ "roles": ["reader"] }</textarea></div>
+            <div class="hint">A new token is minted on every send, signed with the <code>jwt-signing-key</code> named value. A negative expiry mints an expired token.</div>
+          </div>
+          <div id="cAuthRaw" style="display:none"><input id="cAuthValue" class="mono" placeholder="Bearer eyJ…"></div>
+        </div>
+
+        <div class="fs">
+          <div class="fs-h">Headers <button type="button" class="btn sm ghost" id="cAddHdr">Add</button></div>
+          <div id="cHdrs"></div>
+        </div>
+
+        <div class="fld">
+          <label for="cBody">Body</label>
+          <textarea id="cBody" rows="7" spellcheck="false" placeholder='{ "sku": "CYD-001" }'></textarea>
+        </div>
+        <button class="btn primary" type="submit" style="width:100%;justify-content:center;padding:9px">Send <kbd style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Ctrl+Enter</kbd></button>
+      </form>
+      <div class="c-out" id="cOut"></div>
+    </div>
+  </section>
+
+  <!-- Controls -->
+  <section class="view" id="v-controls"></section>
+</main>
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+"use strict";
+// ======================================================================== state
+const S = {
+  config: null,
+  requests: [],            // summaries, newest first
+  selectedId: null,
+  filter: "", statusFilter: "",
+  paused: false, pausedQueue: [],
+  toggles: [],
+  view: "overview",
+  stage: {},               // stage tab per record id
+};
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, opts);
+  if (!r.ok && r.status !== 404) throw new Error(`${r.status} ${r.statusText}`);
+  return r.status === 204 ? null : r.json();
+};
+function toast(msg, kind = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + kind; t.textContent = msg;
+  $("#toasts").append(t); setTimeout(() => t.remove(), 3800);
+}
+const fmtTime = iso => new Date(iso).toLocaleTimeString([], { hour12: false });
+const fmtMs = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : (ms < 10 ? ms.toFixed(1) : Math.round(ms)) + " ms";
+const methodTag = m => `<span class="m m-${["GET","POST","PUT","PATCH","DELETE"].includes(m) ? m : "OTHER"}">${esc(m)}</span>`;
+const statusTag = s => `<span class="st st-${String(s)[0]}">${esc(s)}</span>`;
+function scopeOf(src) {
+  if (!src) return "other";
+  if (src.startsWith("policy fragments/")) return "fragment";
+  if (src.startsWith("products/")) return "product";
+  if (/^apis\/[^/]+\/operations\//.test(src)) return "operation";
+  if (src.startsWith("apis/")) return "api";
+  if (src.startsWith("policy.xml")) return "global";
+  return "other";
+}
+/** Short label for a policy source, such as "fragment require-jwt :2". The full path goes in the tooltip. */
+function shortSrc(src) {
+  if (!src) return "";
+  const m = src.match(/^(.*?)(?::(\d+))?$/), file = m[1], line = m[2] ? " :" + m[2] : "";
+  let r;
+  if (file === "policy.xml") return "global" + line;
+  if ((r = file.match(/^policy fragments\/([^/]+)\//))) return "fragment " + r[1] + line;
+  if ((r = file.match(/^products\/([^/]+)\//))) return "product " + r[1] + line;
+  if ((r = file.match(/^apis\/([^/]+)\/operations\/([^/]+)\//))) return "op " + r[2] + line;
+  if ((r = file.match(/^apis\/([^/]+)\//))) return "api " + r[1] + line;
+  return src;
+}
+const srcFile = src => (src || "").replace(/:\d+$/, "");
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copied to the clipboard.", "ok"); }
+  catch { toast("Couldn't copy. Your browser blocked clipboard access.", "err"); }
+}
+const ICON_EMPTY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6h16M4 12h16M4 18h10"/></svg>`;
+
+// ======================================================================== routing
+function route() {
+  const [, view = "overview", arg] = location.hash.split("/");
+  S.view = ["overview","requests","policies","console","controls"].includes(view) ? view : "overview";
+  $$("nav.side a").forEach(a => a.classList.toggle("active", a.dataset.view === S.view));
+  $$(".view").forEach(v => v.classList.toggle("active", v.id === "v-" + S.view));
+  if (S.view === "requests" && arg) selectRequest(decodeURIComponent(arg), false);
+  if (S.view === "policies") renderPolicies();
+  if (S.view === "controls") renderControls();
+  if (S.view === "overview") renderOverview();
+}
+window.addEventListener("hashchange", route);
+
+// ======================================================================== config
+async function loadConfig() {
+  S.config = await api("/_local/api/config");
+  const c = S.config;
+  const pill = $("#cfgPill");
+  if (c.errors.length) { pill.className = "pill err"; pill.textContent = `${c.errors.length} config error${c.errors.length > 1 ? "s" : ""}`; }
+  else if (!c.loadedAt) { pill.className = "pill warn"; pill.textContent = "No configuration"; }
+  else {
+    const ops = c.apis.reduce((n, a) => n + a.operations.length, 0);
+    pill.className = "pill ok";
+    pill.textContent = `Loaded ${fmtTime(c.loadedAt)} · ${c.apis.length} API${c.apis.length === 1 ? "" : "s"} · ${ops} operations`;
+    if (c.warnings.length) pill.textContent += ` · ${c.warnings.length} warning${c.warnings.length > 1 ? "s" : ""}`;
+  }
+  $("#navFoot").textContent = c.sources[0] ? c.sources[0].split(/[\\/]/).slice(-2).join("/") : "";
+  fillSelectors();
+  if (S.view === "overview") renderOverview();
+  if (S.view === "policies") renderPolicies();
+  if (S.view === "controls") renderControls();
+}
+
+// ======================================================================== overview
+function renderOverview() {
+  const c = S.config, el = $("#v-overview");
+  if (!c) { el.innerHTML = `<div class="empty">Loading…</div>`; return; }
+  const ops = c.apis.reduce((n, a) => n + a.operations.length, 0);
+  const stat = (n, l) => `<div class="card stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const list = (items, max = 12) => `<ul>${items.slice(0, max).map(i => `<li>${esc(i)}</li>`).join("")}</ul>${items.length > max ? `<details><summary class="muted" style="margin-top:4px">Show ${items.length - max} more</summary><ul>${items.slice(max).map(i => `<li>${esc(i)}</li>`).join("")}</ul></details>` : ""}`;
+  const apiRows = c.apis.map((a, i) => `
+    <tr class="click" data-toggle="ops-${i}">
+      <td class="mono">${esc(a.route)}</td>
+      <td>${esc(a.displayName || a.name)}<div class="faint mono" style="font-size:11.5px">${esc(a.id)}</div></td>
+      <td>${a.isCurrent ? `<span class="tag ok">rev ${esc(a.revision)} · current</span>` : `<span class="tag">rev ${esc(a.revision)}</span>`}
+          ${a.version ? `<span class="tag accent">${esc(a.version)} · ${esc(a.versioningScheme)}</span>` : ""}</td>
+      <td>${a.products.map(p => `<span class="tag warn">${esc(p)}</span>`).join("") || `<span class="faint">None</span>`}</td>
+      <td class="mono" style="font-size:12px;word-break:break-all">${esc(a.serviceUrl || "—")}</td>
+      <td style="text-align:right">${a.operations.length}</td>
+    </tr>
+    <tr id="ops-${i}" style="display:none"><td colspan="6" style="background:var(--panel-2);padding:6px 10px 10px">
+      <table class="ops">${a.operations.map(o => `
+        <tr><td style="width:60px">${methodTag(o.method)}</td><td class="mono">${esc(a.route === "/" ? "" : a.route)}${esc(o.urlTemplate)}</td>
+        <td class="muted">${esc(o.name || "")} <span class="faint mono">${esc(o.id)}</span></td>
+        <td style="text-align:right;white-space:nowrap"><a href="#/policies" data-pol="${esc(a.id)}|${esc(o.id)}">Policy</a> · <a href="#/console" data-try="${esc(a.id)}|${esc(o.id)}">Try</a></td></tr>`).join("")}
+      </table></td></tr>`).join("");
+
+  el.innerHTML = `
+    <h1>Overview</h1>
+    <p class="sub">What the gateway loaded from your APIOps artifacts.</p>
+    ${c.errors.length ? `<div class="callout err"><div class="t">Configuration errors</div><div class="muted" style="font-size:12.5px">${c.loadedAt ? "The gateway is still serving the last good configuration." : "No configuration is active."} Fix these and save to reload.</div>${list(c.errors, 20)}</div>` : ""}
+    <div class="grid stats">
+      ${stat(c.apis.length, "APIs")}${stat(ops, "Operations")}${stat(c.products.length, "Products")}${stat(c.subscriptions.length, "Subscriptions with keys")}${stat(c.expressions, "Compiled expressions")}
+    </div>
+    ${c.warnings.length ? `<div class="callout warn"><div class="t">${c.warnings.length} warning${c.warnings.length > 1 ? "s" : ""}</div>${list(c.warnings)}</div>` : ""}
+    <div class="card" style="padding:0;margin-bottom:14px">
+      <div style="padding:12px 16px 4px"><h2>APIs</h2></div>
+      ${c.apis.length ? `<table><thead><tr><th>Route</th><th>API</th><th>Revision and version</th><th>Products</th><th>Backend</th><th style="text-align:right">Ops</th></tr></thead><tbody>${apiRows}</tbody></table>`
+        : `<div class="empty">No APIs loaded.</div>`}
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+      <div class="card" style="padding:0"><div style="padding:12px 16px 4px"><h2>Subscriptions</h2></div>
+        ${c.subscriptions.length ? `<table><thead><tr><th>Name</th><th>Scope</th><th>Key</th></tr></thead><tbody>${c.subscriptions.map(s => `
+          <tr><td>${esc(s.displayName || s.name)}${s.state !== "active" ? ` <span class="tag err">${esc(s.state)}</span>` : ""}</td><td><span class="tag">${esc(s.scope)}</span></td>
+          <td class="mono">${esc(s.key)} <button class="copy" data-copy="${esc(s.key)}" title="Copy key">⧉</button></td></tr>`).join("")}</tbody></table>`
+          : `<div class="empty" style="padding:20px">No subscription keys. Add them under <code>subscriptions</code> in <code>apim-local.yaml</code>.</div>`}
+      </div>
+      <div class="card"><h2>Sources</h2>
+        <table class="kvt">${c.sources.map((s, i) => `<tr><td>${i === 0 ? "Artifacts" : /apim-local/.test(s) ? "Local settings" : "Overrides"}</td><td>${esc(s)}</td></tr>`).join("")}</table>
+        ${c.disabledInSettings.length ? `<p class="muted" style="margin:10px 0 0">Turned off in settings: ${c.disabledInSettings.map(p => `<span class="tag warn">${esc(p)}</span>`).join("")}</p>` : ""}
+      </div>
+    </div>`;
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-toggle]");
+  if (t && !e.target.closest("a")) { const r = document.getElementById(t.dataset.toggle); r.style.display = r.style.display === "none" ? "" : "none"; }
+  const tr = e.target.closest("[data-try]");
+  if (tr) { e.preventDefault(); const [a, o] = tr.dataset.try.split("|"); prefillConsole(a, o); location.hash = "#/console"; }
+  const cp = e.target.closest("[data-copy]");
+  if (cp) copy(cp.dataset.copy);
+});
+
+// ======================================================================== requests
+function matchesFilter(r) {
+  if (S.statusFilter && String(r.status)[0] !== S.statusFilter) return false;
+  if (!S.filter) return true;
+  const hay = [r.method, r.path, r.query, r.apiId, r.operationId, r.productId, r.subscription, r.errorReason, r.outcome, r.status].join(" ").toLowerCase();
+  return S.filter.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+function reqRow(r, flash) {
+  return `<tr class="click${r.id === S.selectedId ? " sel" : ""}${flash ? " flash" : ""}" data-id="${r.id}">
+    <td class="time">${fmtTime(r.timestamp)}</td>
+    <td>${methodTag(r.method)}</td>
+    <td>${statusTag(r.status)}</td>
+    <td><div class="path">${esc(r.path)}${r.query ? `<span class="faint">${esc(r.query)}</span>` : ""}</div>
+      <div class="op">${r.apiId ? esc(r.apiId) + (r.operationId ? " / " + esc(r.operationId) : "") : ""}${r.productId ? ` · ${esc(r.productId)}` : ""}${r.errorReason ? ` · <span style="color:var(--err)">${esc(r.errorReason)}</span>` : ""}${r.outcome ? ` · <span style="color:var(--warn)">${esc(r.outcome)}</span>` : ""}</div></td>
+    <td class="ms">${fmtMs(r.elapsedMs)}</td></tr>`;
+}
+function renderRequestList() {
+  const rows = S.requests.filter(matchesFilter);
+  $("#reqRows").innerHTML = rows.map(r => reqRow(r)).join("");
+  $("#reqEmpty").innerHTML = rows.length ? "" : `<div class="empty">${ICON_EMPTY}${S.requests.length ? "No requests match the filter." : "No requests yet. Send one from the Console, or call the gateway with curl."}</div>`;
+  $("#reqBadge").textContent = S.requests.length;
+}
+function addRequest(summary) {
+  S.requests.unshift(summary);
+  if (S.requests.length > 500) S.requests.pop();
+  $("#reqBadge").textContent = S.requests.length;
+  if (!matchesFilter(summary)) return;
+  $("#reqEmpty").innerHTML = "";
+  $("#reqRows").insertAdjacentHTML("afterbegin", reqRow(summary, true));
+}
+$("#reqRows").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-id]");
+  if (tr) { history.replaceState(null, "", "#/requests/" + tr.dataset.id); selectRequest(tr.dataset.id, true); }
+});
+$("#reqFilter").addEventListener("input", e => { S.filter = e.target.value.trim(); renderRequestList(); });
+$("#reqStatus").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.statusFilter = b.dataset.s; $$("#reqStatus button").forEach(x => x.classList.toggle("on", x === b)); renderRequestList();
+});
+$("#pauseBtn").addEventListener("click", () => {
+  S.paused = !S.paused;
+  $("#pauseBtn").textContent = S.paused ? "Resume" : "Pause";
+  if (!S.paused) { S.pausedQueue.reverse().forEach(addRequest); S.pausedQueue = []; }
+});
+$("#clearBtn").addEventListener("click", async () => { await api("/_local/api/requests", { method: "DELETE" }); });
+
+async function selectRequest(id, scroll) {
+  S.selectedId = id;
+  $$("#reqRows tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === id));
+  const pane = $("#reqDetail");
+  const rec = await api("/_local/api/requests/" + encodeURIComponent(id));
+  if (!rec || !rec.id) { pane.innerHTML = `<div class="empty">This request is no longer in the log.</div>`; return; }
+  renderRecord(rec, pane, { replay: true });
+  if (scroll) pane.scrollTop = 0;
+}
+function showRequestPlaceholder() {
+  if (!S.selectedId) $("#reqDetail").innerHTML = `<div class="empty" style="padding-top:80px">${ICON_EMPTY}Select a request to see its policy trace and each stage of the request and response.</div>`;
+}
+
+// ---------- Record detail (shared with the console)
+function renderRecord(rec, el, { replay = false, compact = false } = {}) {
+  const total = Math.max(rec.elapsedMs, ...rec.steps.map(s => s.startMs + s.durationMs), 1);
+  const steps = rec.steps.map(s => {
+    const scope = scopeOf(s.source);
+    const left = (s.startMs / total) * 100, width = Math.max((s.durationMs / total) * 100, .6);
+    return `<div class="tl-row st-${s.status}">
+      <span class="sec sec-${s.section}">${esc(s.section)}</span>
+      <span class="name" style="padding-left:${s.depth * 14}px" title="${esc(s.policy)}">${s.depth ? "└ " : ""}${esc(s.policy)}${s.status === "skipped" ? ` <span class="tag">skipped</span>` : s.status === "disabled" ? ` <span class="tag warn">off</span>` : ""}</span>
+      <span class="src" title="${esc(s.source)}"><i class="sdot sc-${scope}"></i>${esc(shortSrc(s.source))}</span>
+      <span class="bar"><i class="b-${s.section}" style="left:${left}%;width:${width}%"></i></span>
+      <span class="dur">${s.status === "skipped" || s.status === "disabled" ? "—" : fmtMs(s.durationMs)}</span>
+      ${s.note ? `<span class="tl-note">${esc(s.note)}</span>` : ""}
+    </div>`;
+  }).join("");
+
+  const stages = [
+    { k: "cr", label: "Client request", snap: rec.clientRequest },
+    ...rec.backend.flatMap((b, i) => [
+      { k: "br" + i, label: rec.backend.length > 1 ? `Backend request ${i + 1}` : "Backend request", snap: b.request, cmp: rec.clientRequest, err: b.error },
+      { k: "bs" + i, label: rec.backend.length > 1 ? `Backend response ${i + 1}` : "Backend response", snap: b.response, err: b.error, dur: b.durationMs },
+    ]),
+    { k: "cs", label: "Client response", snap: rec.clientResponse, cmp: rec.backend.length ? rec.backend[rec.backend.length - 1].response : null },
+  ];
+  const stageKey = S.stage[rec.id] && stages.some(s => s.k === S.stage[rec.id]) ? S.stage[rec.id] : (rec.backend.length ? "br0" : "cr");
+  const active = stages.find(s => s.k === stageKey);
+
+  el.innerHTML = `
+    ${compact ? "" : `<div class="detail-head">${methodTag(rec.method)}<span class="path">${esc(rec.path)}${rec.query ? `<span class="faint">${esc(rec.query)}</span>` : ""}</span>${statusTag(rec.status)}<span class="muted mono" style="font-size:12px">${fmtMs(rec.elapsedMs)}</span></div>`}
+    <div class="meta">
+      ${rec.apiId ? `<span class="tag accent">${esc(rec.apiId)}${rec.operationId ? " / " + esc(rec.operationId) : ""}</span>` : ""}
+      ${rec.productId ? `<span class="tag warn">product: ${esc(rec.productId)}</span>` : ""}
+      ${rec.subscription ? `<span class="tag">subscription: ${esc(rec.subscription)}</span>` : ""}
+      <span class="tag">${fmtTime(rec.timestamp)}</span>
+      <span style="flex:1"></span>
+      ${rec.apiId && rec.operationId ? `<a class="btn sm ghost" href="#/policies" data-pol="${esc(rec.apiId)}|${esc(rec.operationId)}|${esc(rec.productId || "")}">Effective policy</a>` : ""}
+      ${replay ? `<button class="btn sm" data-replay="${rec.id}">Replay in console</button>` : ""}
+    </div>
+    ${rec.error ? `<div class="callout err"><div class="t">${esc(rec.error.source)}: ${esc(rec.error.reason)}<span class="tag err">${esc(rec.error.section)}</span></div><div class="mono" style="font-size:12.5px">${esc(rec.error.message)}</div><div class="muted" style="font-size:12px;margin-top:4px">The on-error section ran with this as <code>context.LastError</code>.</div></div>` : ""}
+    ${rec.outcome ? `<div class="callout warn"><div class="t">${esc(rec.outcome)}</div><div class="muted" style="font-size:12.5px">The request was rejected before the policy pipeline ran.</div></div>` : ""}
+    ${rec.steps.length ? `<div class="sec-title"><h3 style="margin:0">Policy trace · ${rec.steps.length} statement${rec.steps.length === 1 ? "" : "s"}</h3></div>
+      <div class="tl"><div class="tl-row head"><span>Section</span><span>Policy</span><span>Source</span><span>Timeline</span><span style="text-align:right">Time</span></div>${steps}</div>` : ""}
+    <div class="sec-title"><h3 style="margin:0">Stages</h3></div>
+    <div class="stages">${stages.map((s, i) => `${i ? `<span class="arrow">→</span>` : ""}<button data-stage="${s.k}" class="${s.k === stageKey ? "on" : ""}" ${s.snap || s.err ? "" : "disabled"}>${esc(s.label)}</button>`).join("")}</div>
+    <div class="stage-body">${renderSnapshot(active)}</div>`;
+
+  el.querySelector(".stages").addEventListener("click", e => {
+    const b = e.target.closest("button[data-stage]"); if (!b || b.disabled) return;
+    S.stage[rec.id] = b.dataset.stage;
+    renderRecord(rec, el, { replay, compact });
+  });
+  const rb = el.querySelector("[data-replay]");
+  if (rb) rb.addEventListener("click", () => { replayInConsole(rec); location.hash = "#/console"; });
+}
+function renderSnapshot(stage) {
+  if (!stage) return "";
+  const s = stage.snap;
+  if (!s) return stage.err ? `<div class="callout err"><div class="t">The backend call failed</div><div class="mono" style="font-size:12.5px">${esc(stage.err)}</div></div>` : `<div class="empty">Not recorded.</div>`;
+  const start = s.method ? `${s.method} ${s.url}` : `HTTP ${s.status}${stage.dur != null ? `  ·  ${fmtMs(stage.dur)}` : ""}`;
+  // Compare headers against the previous stage to show what policies changed.
+  let rows = s.headers.map(([k, v]) => ({ k, v, c: "" }));
+  if (stage.cmp) {
+    const prev = new Map(stage.cmp.headers.map(([k, v]) => [k.toLowerCase(), v]));
+    const cur = new Set(s.headers.map(([k]) => k.toLowerCase()));
+    rows = rows.map(r => ({ ...r, c: !prev.has(r.k.toLowerCase()) ? "added" : prev.get(r.k.toLowerCase()) !== r.v ? "changed" : "" }));
+    stage.cmp.headers.filter(([k]) => !cur.has(k.toLowerCase()) && !/^(host|content-length|transfer-encoding|connection)$/i.test(k))
+      .forEach(([k, v]) => rows.push({ k, v, c: "removed" }));
+  }
+  const hdrs = rows.length ? `<table class="hdrs">${rows.map(r => `<tr class="${r.c}"><td>${esc(r.k)}${r.c ? `<span class="chg">${r.c}</span>` : ""}</td><td>${esc(r.v)}</td></tr>`).join("")}</table>` : `<div class="faint">No headers.</div>`;
+  let body = `<div class="faint">No body.</div>`;
+  if (s.bodyBinary) body = `<div class="faint">${s.bodySize} bytes of binary content.</div>`;
+  else if (s.body != null) body = `<pre class="body">${prettyBody(s.body)}</pre>${s.bodyTruncated ? `<div class="hint">Showing the first 64 KB of ${s.bodySize} bytes.</div>` : ""}`;
+  return `<div class="startline">${esc(start)}</div>
+    <div class="sec-title"><h3 style="margin:0">Headers</h3>${stage.cmp ? `<span class="hint" style="margin:0">Compared with the previous stage</span>` : ""}</div>${hdrs}
+    <div class="sec-title"><h3 style="margin:0">Body ${s.bodySize ? `<span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">· ${s.bodySize} bytes</span>` : ""}</h3>${s.body ? `<button class="btn sm ghost" data-copy="${esc(s.body)}">Copy</button>` : ""}</div>${body}`;
+}
+function prettyBody(text) {
+  try {
+    const json = JSON.stringify(JSON.parse(text), null, 2);
+    return esc(json).replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
+      (m, str, colon, lit, num) => str ? (colon ? `<span class="j-k">${str}</span>${colon}` : `<span class="j-s">${str}</span>`) : lit ? `<span class="j-b">${lit}</span>` : `<span class="j-n">${num}</span>`);
+  } catch { return esc(text); }
+}
+
+// ======================================================================== policies
+function fillSelectors() {
+  const c = S.config; if (!c) return;
+  const prev = $("#polApi").value;
+  $("#polApi").innerHTML = c.apis.map(a => `<option value="${esc(a.id)}">${esc(a.displayName || a.name)}${a.isCurrent ? "" : ` (rev ${esc(a.revision)})`}${a.version ? ` ${esc(a.version)}` : ""} — ${esc(a.route)}</option>`).join("");
+  if (prev && c.apis.some(a => a.id === prev)) $("#polApi").value = prev;
+  fillPolicyOps();
+  // Console operation picker
+  const cPrev = $("#cOp").value;
+  $("#cOp").innerHTML = `<option value="">Custom request</option>` + c.apis.map(a => `<optgroup label="${esc(a.displayName || a.name)}${a.isCurrent ? "" : ` · rev ${esc(a.revision)}`}${a.version ? ` · ${esc(a.version)}` : ""}">${a.operations.map(o => `<option value="${esc(a.id)}|${esc(o.id)}">${esc(o.method)} ${esc(o.urlTemplate)}${o.name ? " — " + esc(o.name) : ""}</option>`).join("")}</optgroup>`).join("");
+  if (cPrev) $("#cOp").value = cPrev;
+  fillSubscriptions();
+  $("#tAud").placeholder = c.tokenDefaults.aud; $("#tIss").placeholder = c.tokenDefaults.iss;
+}
+function fillPolicyOps() {
+  const a = S.config.apis.find(x => x.id === $("#polApi").value); if (!a) return;
+  const prevOp = $("#polOp").value, prevProd = $("#polProduct").value;
+  $("#polOp").innerHTML = a.operations.map(o => `<option value="${esc(o.id)}">${esc(o.method)} ${esc(o.urlTemplate)} (${esc(o.id)})</option>`).join("");
+  if (a.operations.some(o => o.id === prevOp)) $("#polOp").value = prevOp;
+  $("#polProduct").innerHTML = `<option value="">None (all-APIs or API-scoped subscription)</option>` + a.products.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+  if (a.products.includes(prevProd)) $("#polProduct").value = prevProd;
+}
+function setPolicySelection(apiId, opId, product = "") {
+  if (!S.config) return;
+  $("#polApi").value = apiId; fillPolicyOps(); $("#polOp").value = opId; $("#polProduct").value = product || "";
+}
+document.addEventListener("click", e => {
+  const pol = e.target.closest("[data-pol]");
+  if (pol) { const [a, o, p] = pol.dataset.pol.split("|"); setPolicySelection(a, o, p); }
+}, true);
+$("#polApi").addEventListener("change", () => { fillPolicyOps(); renderPolicies(); });
+$("#polOp").addEventListener("change", renderPolicies);
+$("#polProduct").addEventListener("change", renderPolicies);
+$("#polSrc").addEventListener("change", () => $("#polXml .xml")?.classList.toggle("nosrc", !$("#polSrc").checked));
+$("#polTry").addEventListener("click", () => { prefillConsole($("#polApi").value, $("#polOp").value); location.hash = "#/console"; });
+let lastXml = "";
+$("#polCopy").addEventListener("click", () => copy(lastXml));
+
+async function renderPolicies() {
+  if (!S.config || !S.config.apis.length) { $("#polXml").innerHTML = `<div class="empty">No APIs loaded.</div>`; return; }
+  const apiId = $("#polApi").value, op = $("#polOp").value, product = $("#polProduct").value;
+  const qs = new URLSearchParams({ api: apiId, op, product });
+  const res = await api("/_local/api/policy?" + qs);
+  if (!res.xml) { $("#polXml").innerHTML = `<div class="empty">${esc(res.message || "No policy.")}</div>`; return; }
+  const doc = new DOMParser().parseFromString(res.xml, "application/xml");
+  const off = new Set([...S.config.disabledInSettings, ...S.toggles]);
+  const lines = [];
+  const used = new Set();
+  const attrs = el => [...el.attributes].filter(a => a.name !== "__source").map(a => ` <span class="x-attr">${esc(a.name)}</span><span class="x-p">=</span><span class="${/^@[({]/.test(a.value) ? "x-expr" : "x-val"}">"${esc(a.value)}"</span>`).join("");
+  let prevSrc = null;
+  const push = (depth, html, src, cls = "") => {
+    const scope = scopeOf(src);
+    if (src) used.add(scope);
+    const sameFile = src && srcFile(src) === srcFile(prevSrc);
+    const label = !src ? "" : sameFile ? (src.match(/:(\d+)$/) ? ":" + src.match(/:(\d+)$/)[1] : "") : shortSrc(src);
+    lines.push(`<div class="xl ${cls}"><span class="g sc-${src ? scope : "other"}" style="${src ? "" : "opacity:0"}"></span><span class="c" style="padding-left:${12 + depth * 16}px">${html}</span><span class="s${sameFile ? " same" : ""}" title="${esc(src || "")}">${esc(label)}</span></div>`);
+    prevSrc = src;
+  };
+  const walk = (el, depth, inheritedOff) => {
+    const src = el.getAttribute("__source");
+    const isOff = inheritedOff || (depth === 2 && off.has(el.tagName));
+    const offTag = !inheritedOff && isOff ? `<span class="offtag">${S.toggles.includes(el.tagName) ? "OFF IN CONTROLS" : "OFF IN SETTINGS"}</span>` : "";
+    const kids = [...el.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.nodeValue.trim()));
+    const name = `<span class="x-tag">${esc(el.tagName)}</span>`;
+    if (!kids.length) { push(depth, `<span class="x-p">&lt;</span>${name}${attrs(el)} <span class="x-p">/&gt;</span>${offTag}`, src, isOff ? "off" : ""); return; }
+    if (kids.length === 1 && kids[0].nodeType === 3) {
+      const text = kids[0].nodeValue.trim();
+      const cls = /^@[({]/.test(text) ? "x-expr" : "x-val";
+      if (!text.includes("\n")) { push(depth, `<span class="x-p">&lt;</span>${name}${attrs(el)}<span class="x-p">&gt;</span><span class="${cls}">${esc(text)}</span><span class="x-p">&lt;/</span>${name}<span class="x-p">&gt;</span>${offTag}`, src, isOff ? "off" : ""); return; }
+      push(depth, `<span class="x-p">&lt;</span>${name}${attrs(el)}<span class="x-p">&gt;</span>${offTag}`, src, isOff ? "off" : "");
+      const body = kids[0].nodeValue.replace(/^\n+|\s+$/g, "");
+      const indent = Math.min(...body.split("\n").filter(l => l.trim()).map(l => l.match(/^\s*/)[0].length));
+      body.split("\n").forEach(l => push(depth + 1, `<span class="${cls}">${esc(l.slice(indent))}</span>`, src, isOff ? "off" : ""));
+      push(depth, `<span class="x-p">&lt;/</span>${name}<span class="x-p">&gt;</span>`, src, isOff ? "off" : "");
+      return;
+    }
+    push(depth, `<span class="x-p">&lt;</span>${name}${attrs(el)}<span class="x-p">&gt;</span>${offTag}`, src, isOff ? "off" : "");
+    kids.forEach(k => k.nodeType === 1 ? walk(k, depth + 1, isOff) : push(depth + 1, `<span class="x-val">${esc(k.nodeValue.trim())}</span>`, src, isOff ? "off" : ""));
+    push(depth, `<span class="x-p">&lt;/</span>${name}<span class="x-p">&gt;</span>`, src, isOff ? "off" : "");
+  };
+  const root = doc.documentElement;
+  push(0, `<span class="x-p">&lt;</span><span class="x-tag">policies</span><span class="x-p">&gt;</span>`, null);
+  for (const sec of root.children) {
+    prevSrc = null;
+    const kids = [...sec.children];
+    if (!kids.length) { lines.push(`<div class="xl secline"><span class="g"></span><span class="c" style="padding-left:28px"><span class="x-p">&lt;</span><span class="x-tag">${esc(sec.tagName)}</span> <span class="x-p">/&gt;</span>  <span class="faint" style="font-family:var(--sans);font-size:11.5px">empty</span></span><span class="s"></span></div>`); continue; }
+    lines.push(`<div class="xl secline"><span class="g"></span><span class="c" style="padding-left:28px"><span class="x-p">&lt;</span><span class="x-tag">${esc(sec.tagName)}</span><span class="x-p">&gt;</span></span><span class="s"></span></div>`);
+    kids.forEach(k => walk(k, 2, false));
+    push(1, `<span class="x-p">&lt;/</span><span class="x-tag">${esc(sec.tagName)}</span><span class="x-p">&gt;</span>`, null);
+  }
+  push(0, `<span class="x-p">&lt;/</span><span class="x-tag">policies</span><span class="x-p">&gt;</span>`, null);
+
+  // The chain of scopes that contributed, in merge order.
+  const a = S.config.apis.find(x => x.id === apiId);
+  const chain = [["global", "Global", "policy.xml"], ...(product ? [["product", "Product", `products/${product}`]] : []), ["api", "API", `apis/${a.id}`], ["operation", "Operation", `${op}`]];
+  $("#polChain").innerHTML = `<span class="muted">Merge order:</span>` + chain.map(([k, l, f], i) => `${i ? `<span class="faint">→</span>` : ""}<span class="lnk ${used.has(k) ? "" : "none"}" title="${used.has(k) ? "" : "Contributes nothing: this scope has no policy statements, or a child scope dropped them by omitting <base />."}"><i class="sdot sc-${k}"></i>${esc(l)}: ${esc(f)}</span>`).join("")
+    + (used.has("fragment") ? `<span class="faint">+</span><span class="lnk"><i class="sdot sc-fragment"></i>Fragments</span>` : "");
+
+  lastXml = res.xml.replace(/ __source="[^"]*"/g, "");
+  $("#polXml").innerHTML = `<div class="xml${$("#polSrc").checked ? "" : " nosrc"}">${lines.join("")}</div>`;
+}
+
+// ======================================================================== console
+const FORBIDDEN = /^(host|content-length|connection|accept-encoding|cookie|origin|referer|keep-alive|transfer-encoding|te|trailer|upgrade|via|expect|date|dnt)$/i;
+function fillSubscriptions() {
+  const c = S.config, prev = $("#cSub").value;
+  $("#cSub").innerHTML = `<option value="">No key</option>` + c.subscriptions.map(s => `<option value="${esc(s.key)}">${esc(s.displayName || s.name)} — ${esc(s.scope)}</option>`).join("") + `<option value="__custom">Custom key…</option>`;
+  if (prev && [...$("#cSub").options].some(o => o.value === prev)) $("#cSub").value = prev;
+  else if (c.subscriptions.length) $("#cSub").value = (c.subscriptions.find(s => s.scope === "all") || c.subscriptions[0]).key;
+  updateSubHint();
+}
+function currentApi() {
+  const [aid] = ($("#cOp").value || "").split("|");
+  return S.config?.apis.find(a => a.id === aid);
+}
+function updateSubHint() {
+  const a = currentApi();
+  $("#cSubCustom").style.display = $("#cSub").value === "__custom" ? "" : "none";
+  $("#cSubHint").textContent = a ? `Sent as ${a.subscriptionKeyHeaderName}.${a.subscriptionRequired ? "" : " This API doesn't require a key."}` : "Sent as Ocp-Apim-Subscription-Key.";
+}
+$("#cSub").addEventListener("change", updateSubHint);
+
+function addHeaderRow(k = "", v = "") {
+  const row = document.createElement("div");
+  row.className = "kv";
+  row.innerHTML = `<input class="mono" placeholder="Name" value="${esc(k)}"><input class="mono" placeholder="Value" value="${esc(v)}"><button type="button" title="Remove">×</button>`;
+  row.querySelector("button").onclick = () => row.remove();
+  $("#cHdrs").append(row);
+}
+$("#cAddHdr").addEventListener("click", () => addHeaderRow());
+
+let authMode = "none";
+function setAuthMode(m) {
+  authMode = m;
+  $$("#cAuthMode button").forEach(b => b.classList.toggle("on", b.dataset.a === m));
+  $("#cAuthMint").style.display = m === "mint" ? "" : "none";
+  $("#cAuthRaw").style.display = m === "raw" ? "" : "none";
+}
+$("#cAuthMode").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setAuthMode(b.dataset.a); });
+
+function renderParams() {
+  const [aid, oid] = ($("#cOp").value || "").split("|");
+  const a = S.config?.apis.find(x => x.id === aid), o = a?.operations.find(x => x.id === oid);
+  const names = o ? [...o.urlTemplate.matchAll(/\{\*?([^}]+)\}/g)].map(m => m[1]) : [];
+  const vals = Object.fromEntries($$("#cParams input").map(i => [i.dataset.p, i.value]));
+  $("#cParams").innerHTML = names.length ? `<div class="fld"><label>Template parameters</label><div class="row2">${names.map(n => `<div><input data-p="${esc(n)}" placeholder="${esc(n)}" value="${esc(vals[n] ?? "")}" class="mono"></div>`).join("")}</div></div>` : "";
+  $$("#cParams input").forEach(i => i.addEventListener("input", buildPath));
+}
+function buildPath() {
+  const [aid, oid] = ($("#cOp").value || "").split("|");
+  const a = S.config?.apis.find(x => x.id === aid), o = a?.operations.find(x => x.id === oid);
+  if (!o) return;
+  const vals = Object.fromEntries($$("#cParams input").map(i => [i.dataset.p, i.value]));
+  let p = o.urlTemplate.replace(/\/\*$/, "/").replace(/\{\*?([^}]+)\}/g, (m, n) => vals[n] ? encodeURIComponent(vals[n]) : `{${n}}`);
+  const prefix = a.route === "/" ? "" : a.route;
+  let q = "";
+  if (a.versioningScheme === "query" && a.version) q = `?${encodeURIComponent(a.versionQueryName || "api-version")}=${encodeURIComponent(a.version)}`;
+  const existingQuery = $("#cPath").value.includes("?") && !q ? "?" + $("#cPath").value.split("?")[1] : q;
+  $("#cPath").value = prefix + p + existingQuery;
+}
+function prefillConsole(apiId, opId) {
+  if (!S.config) return;
+  $("#cOp").value = `${apiId}|${opId}`;
+  onOpChange(true);
+}
+function onOpChange(resetQuery) {
+  const [aid, oid] = ($("#cOp").value || "").split("|");
+  const a = S.config?.apis.find(x => x.id === aid), o = a?.operations.find(x => x.id === oid);
+  if (resetQuery) $("#cPath").value = "";
+  renderParams();
+  if (o) {
+    $("#cMethod").value = o.method === "*" ? "GET" : o.method;
+    buildPath();
+    // Header-versioned APIs need the version header to route.
+    $$("#cHdrs .kv").forEach(r => { if (r.dataset.auto) r.remove(); });
+    if (a.versioningScheme === "header" && a.version) { addHeaderRow(a.versionHeaderName || "Api-Version", a.version); $("#cHdrs .kv:last-child").dataset.auto = "1"; }
+    if (["POST","PUT","PATCH"].includes(o.method) && !$$("#cHdrs input").some(i => /^content-type$/i.test(i.value))) addHeaderRow("Content-Type", "application/json");
+    if (a.products.length && !$("#cSub").value) {
+      const subs = S.config.subscriptions;
+      const sub = subs.find(s => s.scope === "all") || subs.find(s => s.scope === "apis/" + a.name) || subs.find(s => a.products.some(p => s.scope === "products/" + p));
+      if (sub) $("#cSub").value = sub.key;
+    }
+  }
+  updateSubHint();
+}
+$("#cOp").addEventListener("change", () => onOpChange(true));
+
+function replayInConsole(rec) {
+  const r = rec.clientRequest; if (!r) return;
+  const u = new URL(r.url);
+  $("#cOp").value = rec.apiId && rec.operationId ? `${rec.apiId}|${rec.operationId}` : "";
+  renderParams();
+  $("#cMethod").value = rec.method;
+  $("#cPath").value = u.pathname + u.search;
+  $("#cHdrs").innerHTML = "";
+  const a = S.config.apis.find(x => x.id === rec.apiId);
+  const keyHeader = (a?.subscriptionKeyHeaderName || "Ocp-Apim-Subscription-Key").toLowerCase();
+  let sawAuth = false;
+  for (const [k, v] of r.headers) {
+    if (FORBIDDEN.test(k) || /^(user-agent|accept-language|sec-.*)$/i.test(k)) continue;
+    if (k.toLowerCase() === keyHeader) { const o = [...$("#cSub").options].find(x => x.value === v); $("#cSub").value = o ? v : "__custom"; if (!o) $("#cSubCustom").value = v; continue; }
+    if (/^authorization$/i.test(k)) { setAuthMode("raw"); $("#cAuthValue").value = v; sawAuth = true; continue; }
+    addHeaderRow(k, v);
+  }
+  if (!sawAuth) setAuthMode("none");
+  $("#cBody").value = r.body || "";
+  updateSubHint();
+  toast("Loaded the request into the console.");
+}
+
+$("#cForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const out = $("#cOut");
+  const headers = new Headers();
+  const skipped = [];
+  for (const row of $$("#cHdrs .kv")) {
+    const [k, v] = $$("input", row).map(i => i.value.trim());
+    if (!k) continue;
+    if (FORBIDDEN.test(k)) { skipped.push(k); continue; }
+    try { headers.append(k, v); } catch { skipped.push(k); }
+  }
+  const a = currentApi();
+  const key = $("#cSub").value === "__custom" ? $("#cSubCustom").value.trim() : $("#cSub").value;
+  if (key) headers.set(a?.subscriptionKeyHeaderName || "Ocp-Apim-Subscription-Key", key);
+  try {
+    if (authMode === "mint") {
+      let claims = {};
+      const raw = $("#tClaims").value.trim();
+      if (raw) { try { claims = JSON.parse(raw); } catch { toast("Extra claims aren't valid JSON.", "err"); return; } }
+      const body = { sub: $("#tSub").value || "dev-user", ttl: Number($("#tTtl").value || 3600), claims };
+      if ($("#tAud").value) body.aud = $("#tAud").value;
+      if ($("#tIss").value) body.iss = $("#tIss").value;
+      const t = await fetch("/_local/token", { method: "POST", body: JSON.stringify(body) });
+      const tj = await t.json();
+      if (!t.ok) { toast(tj.message || "Couldn't mint a token.", "err"); return; }
+      headers.set("Authorization", "Bearer " + tj.access_token);
+    } else if (authMode === "raw" && $("#cAuthValue").value.trim()) {
+      headers.set("Authorization", $("#cAuthValue").value.trim());
+    }
+  } catch (err) { toast("Couldn't mint a token: " + err.message, "err"); return; }
+
+  const method = $("#cMethod").value;
+  let path = $("#cPath").value.trim() || "/";
+  if (!path.startsWith("/")) path = "/" + path;
+  if (/\{[^}]+\}/.test(path.split("?")[0])) { toast("Fill in the template parameters first.", "err"); return; }
+  const hasBody = !["GET", "HEAD"].includes(method) && $("#cBody").value.length > 0;
+  out.innerHTML = `<div class="empty">Sending…</div>`;
+  const t0 = performance.now();
+  let res;
+  try { res = await fetch(path, { method, headers, body: hasBody ? $("#cBody").value : undefined, redirect: "manual" }); }
+  catch (err) { out.innerHTML = `<div class="callout err"><div class="t">The request failed</div>${esc(err.message)}</div>`; return; }
+  const ms = performance.now() - t0;
+  const text = method === "HEAD" ? "" : await res.text();
+  const id = res.headers.get("x-apim-local-request-id");
+  const rh = [...res.headers.entries()];
+  out.innerHTML = `
+    <div class="resp-head">${methodTag(method)}<span class="mono" style="word-break:break-all">${esc(path)}</span>${statusTag(res.status)}<span class="muted">${esc(res.statusText)}</span><span class="muted mono" style="font-size:12px">${fmtMs(ms)} round trip</span>
+      ${id ? `<a class="btn sm ghost" style="margin-left:auto" href="#/requests/${id}">Open in Requests</a>` : ""}</div>
+    ${skipped.length ? `<div class="callout info"><div class="t">Some headers weren't sent</div>The browser doesn't allow scripts to set ${skipped.map(h => `<code>${esc(h)}</code>`).join(", ")}. Use curl for those.</div>` : ""}
+    <div class="sec-title"><h3 style="margin:0">Response body</h3>${text ? `<button class="btn sm ghost" data-copy="${esc(text)}">Copy</button>` : ""}</div>
+    ${text ? `<pre class="body">${prettyBody(text)}</pre>` : `<div class="faint">No body.</div>`}
+    <details style="margin-top:12px"><summary class="muted">Response headers (${rh.length})</summary><table class="hdrs" style="margin-top:6px">${rh.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></details>
+    <div id="cTrace" style="margin-top:8px"></div>`;
+  if (id) {
+    const rec = await api("/_local/api/requests/" + id);
+    if (rec && rec.id) renderRecord(rec, $("#cTrace"), { compact: true });
+  }
+});
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && S.view === "console") { e.preventDefault(); $("#cForm").requestSubmit(); }
+});
+
+// ======================================================================== controls
+async function renderControls() {
+  const c = S.config, el = $("#v-controls");
+  if (!c) return;
+  const [limits, toggles] = await Promise.all([api("/_local/api/ratelimits"), api("/_local/api/toggles")]);
+  S.toggles = toggles.disabled;
+  const settingsOff = new Set(c.disabledInSettings);
+  const opts = Object.entries(c.options);
+  el.innerHTML = `
+    <h1>Controls</h1>
+    <p class="sub">Change how the gateway behaves while it's running. These changes last until the gateway restarts.</p>
+    <div class="grid ctrl-grid">
+      <div class="card">
+        <h2>Policies</h2>
+        <p class="muted" style="margin-top:-4px">Turn off a policy everywhere it appears, for example <code>validate-jwt</code> while you work on something else. To turn one off permanently, add it to <code>disabledPolicies</code> in <code>apim-local.yaml</code>.</p>
+        ${c.policyNames.length ? `<div class="toggles" id="toggles">${c.policyNames.map(p => `
+          <label class="toggle"><span class="switch"><input type="checkbox" data-p="${esc(p)}" ${settingsOff.has(p) ? "disabled" : S.toggles.includes(p) ? "" : "checked"}><span></span></span>
+          <span>${esc(p)}${settingsOff.has(p) ? `<div class="why">Off in apim-local.yaml</div>` : ""}</span></label>`).join("")}</div>` : `<div class="faint">No policies loaded.</div>`}
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center"><h2>Rate-limit counters</h2>
+          <div class="toolbar"><button class="btn sm ghost" id="rlRefresh">Refresh</button><button class="btn sm" id="rlReset">Reset all</button></div></div>
+        ${limits.length ? `<table><thead><tr><th>Counter key</th><th style="text-align:right">Calls</th><th>Window started</th></tr></thead><tbody>${limits.map(l => `<tr><td class="mono" style="word-break:break-all">${esc(l.key)}</td><td style="text-align:right" class="mono">${l.count}</td><td class="mono">${fmtTime(l.windowStart)}</td></tr>`).join("")}</tbody></table>`
+          : `<div class="faint" style="padding:10px 0">No counters yet. They appear after the first request that hits a <code>rate-limit</code> or <code>rate-limit-by-key</code> policy.</div>`}
+      </div>
+      <div class="card">
+        <h2>Configuration</h2>
+        <div class="toolbar" style="margin-bottom:12px"><button class="btn primary sm" id="ctrlReload">Reload now</button><span class="muted">${c.loadedAt ? `Last loaded ${fmtTime(c.loadedAt)}` : "Not loaded"}</span></div>
+        <table class="kvt">${opts.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v ?? "—")}</td></tr>`).join("")}</table>
+      </div>
+      <div class="card">
+        <h2>Request log</h2>
+        <p class="muted" style="margin-top:-4px">The gateway keeps the last 500 requests in memory, with headers and the first 64 KB of each body.</p>
+        <div class="toolbar"><button class="btn sm danger" id="ctrlClear">Clear the log</button><span class="muted">${S.requests.length} recorded</span></div>
+        <h2 style="margin-top:18px">Dev token</h2>
+        ${c.canMintTokens ? `<div class="row2" style="margin-bottom:8px"><div><label for="qtSub">sub</label><input id="qtSub" value="dev-user" style="width:100%"></div><div><label for="qtRoles">roles (comma-separated)</label><input id="qtRoles" style="width:100%"></div></div>
+          <button class="btn sm" id="qtMint">Mint and copy</button>` : `<div class="faint">Add a base64 <code>jwt-signing-key</code> named value to mint dev tokens.</div>`}
+      </div>
+    </div>`;
+  $$("#toggles input").forEach(i => i.addEventListener("change", async () => {
+    const disabled = $$("#toggles input").filter(x => !x.checked && !x.disabled).map(x => x.dataset.p);
+    const r = await api("/_local/api/toggles", { method: "PUT", body: JSON.stringify({ disabled }) });
+    S.toggles = r.disabled;
+    toast(i.checked ? `${i.dataset.p} is on.` : `${i.dataset.p} is off for every request.`, i.checked ? "ok" : "");
+  }));
+  $("#rlRefresh").onclick = renderControls;
+  $("#rlReset").onclick = async () => { await api("/_local/api/ratelimits/reset", { method: "POST" }); toast("Rate-limit counters reset.", "ok"); renderControls(); };
+  $("#ctrlReload").onclick = reload;
+  $("#ctrlClear").onclick = async () => { await api("/_local/api/requests", { method: "DELETE" }); renderControls(); };
+  const qt = $("#qtMint");
+  if (qt) qt.onclick = async () => {
+    const roles = $("#qtRoles").value.split(",").map(s => s.trim()).filter(Boolean);
+    const r = await fetch("/_local/token", { method: "POST", body: JSON.stringify({ sub: $("#qtSub").value || "dev-user", claims: roles.length ? { roles } : {} }) });
+    const j = await r.json();
+    if (r.ok) copy(j.access_token); else toast(j.message, "err");
+  };
+}
+
+// ======================================================================== live feed
+function connect() {
+  const es = new EventSource("/_local/api/events");
+  es.onopen = () => { $("#liveDot").className = "dot live"; $("#liveText").textContent = "Live"; };
+  es.onerror = () => { $("#liveDot").className = "dot down"; $("#liveText").textContent = "Reconnecting"; };
+  es.addEventListener("request", e => {
+    const r = JSON.parse(e.data);
+    if (S.paused) { S.pausedQueue.push(r); $("#pauseBtn").textContent = `Resume (${S.pausedQueue.length})`; return; }
+    addRequest(r);
+  });
+  es.addEventListener("cleared", () => { S.requests = []; S.selectedId = null; renderRequestList(); showRequestPlaceholder(); });
+  es.addEventListener("config", async e => {
+    const d = JSON.parse(e.data);
+    await loadConfig();
+    if (d.ok) toast(`Configuration reloaded (${d.reason}).`, "ok");
+    else toast(`Reload failed with ${d.errors} error${d.errors > 1 ? "s" : ""}. The last good configuration is still active.`, "err");
+  });
+}
+async function reload() {
+  const btn = $("#reloadBtn"); btn.disabled = true;
+  try { await api("/_local/api/reload", { method: "POST" }); } catch (e) { toast("Reload failed: " + e.message, "err"); }
+  btn.disabled = false;
+}
+$("#reloadBtn").addEventListener("click", reload);
+
+// ======================================================================== start
+(async function start() {
+  try {
+    await loadConfig();
+    S.toggles = (await api("/_local/api/toggles")).disabled;
+    S.requests = await api("/_local/api/requests?limit=500");
+  } catch (e) {
+    $("#cfgPill").className = "pill err"; $("#cfgPill").textContent = "Can't reach the gateway";
+  }
+  renderRequestList();
+  showRequestPlaceholder();
+  setAuthMode(S.config?.canMintTokens ? "mint" : "none");
+  if (S.config?.apis.length) { const a = S.config.apis[0]; prefillConsole(a.id, a.operations[0]?.id); }
+  $("#cOut").innerHTML = `<div class="empty" style="padding-top:80px">${ICON_EMPTY}Pick an operation and send a request. The response and its full policy trace appear here.</div>`;
+  route();
+  connect();
+})();
+</script>
+</body>
+</html>

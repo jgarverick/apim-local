@@ -1,0 +1,9 @@
+{
+  "properties": {
+    "displayName": "jwt-signing-key",
+    "secret": true,
+    "tags": [
+      "auth"
+    ]
+  }
+}

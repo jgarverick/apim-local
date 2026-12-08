@@ -1,0 +1,16 @@
+services:
+  apim-local:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      # Point ARTIFACTS_PATH at your APIOps artifacts folder, for example ../my-apis/artifacts.
+      - ${ARTIFACTS_PATH:-./config}:/config:ro
+      - ${LOCAL_SETTINGS_PATH:-./apim-local.yaml}:/settings/apim-local.yaml:ro
+    environment:
+      Gateway__LocalSettingsPath: /settings/apim-local.yaml
+      # Optional: an APIOps publisher override file. Mount it and uncomment.
+      # Gateway__OverridesPath: /settings/configuration.local.yaml
+    extra_hosts:
+      # Lets apim-local.yaml point backends at services on your machine: http://host.docker.internal:5000
+      - "host.docker.internal:host-gateway"

@@ -1,0 +1,25 @@
+<policies>
+  <inbound>
+    <base />
+    <check-header name="Content-Type" failed-check-httpcode="415"
+                  failed-check-error-message="Content-Type must be application/json" ignore-case="true">
+      <value>application/json</value>
+    </check-header>
+    <set-body>@{
+      var body = context.Request.Body.As<JObject>(preserveContent: true);
+      body["receivedAt"] = "2026-01-01T00:00:00Z";
+      body["channel"] = context.Request.Headers.GetValueOrDefault("x-channel", "web");
+      return body.ToString();
+    }</set-body>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <set-status code="201" reason="Created" />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

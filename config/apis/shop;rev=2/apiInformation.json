@@ -1,0 +1,13 @@
+{
+  "properties": {
+    "path": "shop",
+    "apiRevision": "2",
+    "apiRevisionDescription": "Adds an x-api-revision header.",
+    "displayName": "Shop API",
+    "protocols": [
+      "https"
+    ],
+    "serviceUrl": "https://shop.internal.contoso.com",
+    "subscriptionRequired": true
+  }
+}

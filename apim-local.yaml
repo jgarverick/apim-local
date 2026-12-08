@@ -1,0 +1,27 @@
+# Local-only settings for apim-local. These fill the gaps an APIOps extract can't contain.
+# Keep this file out of source control if it holds real secrets.
+
+# Keys for subscriptions. An entry whose name matches an extracted subscription inherits its scope.
+# Other entries need a scope: all, apis/<api-name>, or products/<product-name>.
+subscriptions:
+  - name: starter-subscription
+    key: starter-key
+  - name: local-dev
+    key: local-dev-key
+    secondaryKey: local-dev-key-2
+    scope: all
+
+# Values for secret and Key Vault named values, or local replacements for any named value.
+namedValues:
+  jwt-signing-key: GwjsKV9+TB271zI07FlRSsa1AlGkTR77hHHmUWzn7DU=
+
+# Point backends and APIs at local services. A backend can be a URL or { url, headers }.
+backends:
+  shop-backend: http://localhost:8080/_local/echo/shop
+
+apis:
+  shop:
+    serviceUrl: http://localhost:8080/_local/echo/shop
+
+# Policies to skip locally, such as ip-filter or authentication-managed-identity.
+disabledPolicies: []

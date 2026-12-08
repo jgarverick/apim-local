@@ -1,0 +1,16 @@
+<fragment>
+  <validate-jwt header-name="Authorization" require-scheme="Bearer"
+                failed-validation-httpcode="401"
+                failed-validation-error-message="Unauthorized. Access token is missing or invalid."
+                output-token-variable-name="jwt">
+    <issuer-signing-keys>
+      <key>{{jwt-signing-key}}</key>
+    </issuer-signing-keys>
+    <audiences>
+      <audience>{{jwt-audience}}</audience>
+    </audiences>
+    <issuers>
+      <issuer>{{jwt-issuer}}</issuer>
+    </issuers>
+  </validate-jwt>
+</fragment>

@@ -1,0 +1,9 @@
+{
+  "properties": {
+    "displayName": "Starter",
+    "description": "Rate-limited access to the Shop API.",
+    "state": "published",
+    "subscriptionRequired": true,
+    "approvalRequired": false
+  }
+}

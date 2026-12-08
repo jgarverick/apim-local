@@ -1,0 +1,20 @@
+<!-- API-scope policy for the Shop API. -->
+<policies>
+  <inbound>
+    <base />
+    <include-fragment fragment-id="require-jwt" />
+    <set-backend-service backend-id="shop-backend" />
+    <set-header name="x-user-id" exists-action="override">
+      <value>@(((Jwt)context.Variables["jwt"]).Subject)</value>
+    </set-header>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>
