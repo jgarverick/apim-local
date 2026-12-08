@@ -58,6 +58,8 @@ public sealed class VariableCollection : IReadOnlyDictionary<string, object>
         else _items[name] = value;
     }
 
+    internal void SetNull(string name) => _items[name] = null!;
+
     public object this[string key] => _items[key];
     public IEnumerable<string> Keys => _items.Keys;
     public IEnumerable<object> Values => _items.Values;

@@ -61,7 +61,8 @@ public sealed class ExpressionCompiler
             "System.Xml.Linq",
             "Newtonsoft.Json",
             "Newtonsoft.Json.Linq",
-            "ApimLocal.Expressions")
+            "ApimLocal.Expressions",
+            "ApimLocal.Context")
         .WithOptimizationLevel(OptimizationLevel.Release);
 
     private readonly ConcurrentDictionary<string, Lazy<ScriptRunner<object>>> _cache = new();

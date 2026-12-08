@@ -72,6 +72,7 @@ public sealed class ConfigLoader
         if (local is not null) applied.Add(Path.GetFullPath(sources.LocalSettingsPath!));
 
         var (namedValues, unresolved) = LoadNamedValues(root, overrides, local, errors);
+        var oauthClients = LoadOAuthClients(local, namedValues, errors);
         var backends = LoadBackends(root, overrides, local, errors);
         var versionSets = LoadVersionSets(root, errors);
         var products = LoadProducts(root, errors);
@@ -154,6 +155,7 @@ public sealed class ConfigLoader
             Products = products,
             Groups = groups,
             Users = users,
+            OAuthClients = oauthClients,
             Subscriptions = subscriptions,
             NamedValues = namedValues,
             Warnings = warnings.Distinct().ToList(),
@@ -536,6 +538,57 @@ public sealed class ConfigLoader
                 user.Identities = identityArray.Select(i => new UserIdentityDefinition(i.Value<string>("id")!, i.Value<string>("provider")!)).ToList();
             else errors.Add($"{source}: identities must be a list of objects with id and provider.");
         }
+    }
+
+    private static Dictionary<string, OAuthClientDefinition> LoadOAuthClients(JObject? local,
+        IReadOnlyDictionary<string, string> namedValues, List<string> errors)
+    {
+        var clients = new Dictionary<string, OAuthClientDefinition>(StringComparer.Ordinal);
+        if (local?["oauthEmulator"] is not { } config) return clients;
+        if (config is not JObject oauth || oauth["clients"] is not JArray entries || entries.Count == 0)
+        {
+            errors.Add("apim-local.yaml: oauthEmulator.clients must be a nonempty list.");
+            return clients;
+        }
+        if (!namedValues.TryGetValue("jwt-signing-key", out var signingKey))
+            errors.Add("apim-local.yaml: oauthEmulator requires the jwt-signing-key named value.");
+        else
+        {
+            try
+            {
+                if (Convert.FromBase64String(signingKey).Length < 32)
+                    errors.Add("apim-local.yaml: oauthEmulator requires a signing key of at least 32 bytes.");
+            }
+            catch (FormatException) { errors.Add("apim-local.yaml: jwt-signing-key must be base64 encoded."); }
+        }
+        foreach (var entry in entries)
+        {
+            if (entry is not JObject item || string.IsNullOrWhiteSpace(item.Value<string>("clientId")) ||
+                string.IsNullOrWhiteSpace(item.Value<string>("clientSecret")) ||
+                item["audiences"] is not JArray audiences || audiences.Count == 0 ||
+                audiences.Any(a => a.Type != JTokenType.String || string.IsNullOrWhiteSpace(a.Value<string>())))
+            {
+                errors.Add("apim-local.yaml: each oauthEmulator client needs a clientId, clientSecret, and nonempty audiences list.");
+                continue;
+            }
+            if (item["scopes"] is { } scopeToken &&
+                (scopeToken is not JArray scopeArray || scopeArray.Any(s => s.Type != JTokenType.String || string.IsNullOrWhiteSpace(s.Value<string>()) || s.Value<string>()!.Any(char.IsWhiteSpace))))
+            {
+                errors.Add("apim-local.yaml: oauthEmulator client scopes must be a list of nonempty scope strings.");
+                continue;
+            }
+            var id = item.Value<string>("clientId")!;
+            if (Regex.IsMatch(item.Value<string>("clientSecret")!, @"\{#[^#]+#\}"))
+            {
+                errors.Add($"apim-local.yaml: oauthEmulator client '{id}' has an unresolved clientSecret token.");
+                continue;
+            }
+            var client = new OAuthClientDefinition(id, item.Value<string>("clientSecret")!,
+                audiences.Select(a => a.Value<string>()!).ToHashSet(StringComparer.Ordinal),
+                ((JArray?)item["scopes"] ?? new JArray()).Select(s => s.Value<string>()!).ToHashSet(StringComparer.Ordinal));
+            if (!clients.TryAdd(id, client)) errors.Add($"apim-local.yaml: duplicate oauthEmulator client '{id}'.");
+        }
+        return clients;
     }
 
     /// <summary>

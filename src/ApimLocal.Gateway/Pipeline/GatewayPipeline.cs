@@ -73,7 +73,7 @@ public sealed class GatewayPipeline
             return;
         }
 
-        var context = await CreateContextAsync(http, method, path, match);
+        var context = await CreateContextAsync(http, method, path, match, snapshot);
         context.Record = record;
         record.ApiId = match.Api.Id;
         record.OperationId = match.Operation.Id;
@@ -167,7 +167,7 @@ public sealed class GatewayPipeline
         _log.Add(record);
     }
 
-    private static async Task<GatewayContext> CreateContextAsync(HttpContext http, string method, string path, RouteMatch match)
+    private static async Task<GatewayContext> CreateContextAsync(HttpContext http, string method, string path, RouteMatch match, GatewaySnapshot snapshot)
     {
         using var buffer = new MemoryStream();
         await http.Request.Body.CopyToAsync(buffer, http.RequestAborted);
@@ -179,7 +179,7 @@ public sealed class GatewayPipeline
             http.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1", new ParameterCollection(match.Parameters));
 
         var prefix = match.Api.RoutePrefix;
-        return new GatewayContext(http, request, match.Api, match.Operation)
+        return new GatewayContext(http, request, match.Api, match.Operation, snapshot)
         {
             BackendRelativePath = path.Length > prefix.Length ? path[prefix.Length..] : "/",
         };

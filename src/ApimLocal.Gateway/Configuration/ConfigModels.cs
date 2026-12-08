@@ -100,6 +100,8 @@ public sealed class UserDefinition
 
 public sealed record UserIdentityDefinition(string Id, string Provider);
 
+public sealed record OAuthClientDefinition(string ClientId, string ClientSecret, IReadOnlySet<string> Audiences, IReadOnlySet<string> Scopes);
+
 /// <summary>A subscription with a key. Scope is <c>all</c>, <c>apis/&lt;name&gt;</c>, or <c>products/&lt;name&gt;</c>.</summary>
 public sealed class SubscriptionDefinition
 {

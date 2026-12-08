@@ -131,6 +131,7 @@ public static class LocalEndpoints
             var text = await new StreamReader(request.Body).ReadToEndAsync();
             return MintToken(store, string.IsNullOrWhiteSpace(text) ? new JObject() : JObject.Parse(text));
         });
+        app.MapPost("/_local/oauth/token", OAuthEmulator.ExchangeAsync);
 
         if (!options.EnableEchoBackend) return;
 
