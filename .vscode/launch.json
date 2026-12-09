@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Gateway (launch)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build gateway",
+      "program": "${workspaceFolder}/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll",
+      "cwd": "${workspaceFolder}/src/ApimLocal.Gateway",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "Gateway (attach)",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:pickProcess}",
+      "justMyCode": true
+    }
+  ]
+}

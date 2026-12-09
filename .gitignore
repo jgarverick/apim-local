@@ -4,3 +4,4 @@ obj/
 *.user
 *artifacts/*
 .apim-local/
+__pycache__/
