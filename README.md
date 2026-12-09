@@ -94,6 +94,16 @@ reads local settings from `apim-local.yaml` in the repository root.
     `bash scripts/test-identity.sh`. To test token exchange and value caching, run
     `bash scripts/test-oauth.sh`. Both require `jq`.
 
+## Continuous integration
+
+GitHub Actions builds the .NET 10 solution and runs the identity, OAuth, and sample smoke
+tests on pushes and pull requests. The pull-request review agent uses
+[GitHub Agentic Workflows](https://github.github.com/gh-aw/) and posts non-blocking review
+feedback. Configure `COPILOT_GITHUB_TOKEN` as a repository Actions secret with access to
+Copilot before enabling the agent. By default, the agent runs only for pull requests from
+the same repository. After editing its Markdown source, run `gh aw compile pr-review` and
+commit the regenerated lock file.
+
 ## What the gateway reads
 
 The gateway reads the folder layout that the APIOps extractor writes:
