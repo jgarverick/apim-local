@@ -22,6 +22,8 @@ jobs:
         run: bash scripts/test-identity.sh
       - name: Test OAuth and caching
         run: bash scripts/test-oauth.sh
+      - name: Test the management API contract
+        run: bash scripts/test-management-api.sh
       - name: Smoke test sample configuration
         shell: bash
         run: |
