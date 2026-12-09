@@ -446,6 +446,7 @@ as they are.
 | --- | --- |
 | `GET /_local/health` | Liveness check. Never requires a management key. |
 | `GET /_local/api/info` | The gateway's identity for tools: version, management `apiVersion`, process ID, runtime, OS, architecture, whether it's in a container, listening URLs, and its artifacts, settings, overrides, and generated paths. |
+| `GET /_local/api/expressions` | Every compiled expression in the current generation: its policy file, full path, and line, section, policy, generated file and line, full method name, and whether it's an `@{...}` block. |
 | `POST /_local/api/shutdown` | Stops the gateway cleanly, after in-flight requests finish. Returns `202`. |
 | `GET /_local/ui` | The control surface. |
 | `GET /_local/status` | Sources, routes, products, subscriptions, users, groups, warnings, and load errors. Same as `/_local/api/config`, which also returns `diagnostics`: each error and warning with its severity, code, message, file, full path, line, column, and, for expression compile errors, the generated file and line. |
@@ -455,7 +456,7 @@ as they are.
 | `POST /_local/oauth/token` | Opt-in OAuth emulator for client credentials and local JWT token exchange. |
 | `ANY /_local/echo/{path}` | Echo backend that returns the method, path, query, headers, and body it received. |
 | `GET /_local/api/requests` | Recent request summaries, newest first. `GET /_local/api/requests/{id}` returns one with its trace and stage snapshots; `DELETE` clears the log. |
-| `GET /_local/api/events` | Server-Sent Events: `request` for each completed request, `config` after each reload, and `cleared`. |
+| `GET /_local/api/events` | Server-Sent Events: `request` for each completed request, `config` after each reload (with the expression `generation`), and `cleared`. |
 | `GET /_local/api/policy?api=&op=&product=` | The effective policy XML, with a `__source` attribute on each element. |
 | `GET`, `PUT /_local/api/toggles` | Policies turned off at run time: `{ "disabled": ["validate-jwt"] }`. |
 | `GET /_local/api/ratelimits`, `POST /_local/api/ratelimits/reset` | Rate-limit counters. |

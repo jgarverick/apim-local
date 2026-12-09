@@ -125,7 +125,7 @@ public sealed class ExpressionCompiler
             var (assembly, dllPath) = Load(context, root, assemblyName, pe, pdb);
             Bind(files, assembly);
 
-            _last = new ExpressionAssembly(context, assembly, hash, generation, files.Sum(f => f.Methods.Count), root, dllPath);
+            _last = new ExpressionAssembly(context, assembly, hash, generation, files.Sum(f => f.Methods.Count), root, dllPath, Describe(files));
             _logger.LogInformation("Compiled {Count} expression(s) into generation {Generation} ({Mode}). Sources: {Root}",
                 _last.MethodCount, generation, _options.DebugExpressions ? "debug" : "release", root);
             return new ExpressionBuildResult(_last, Array.Empty<ConfigDiagnostic>(), Reused: false);
@@ -327,6 +327,18 @@ public sealed class ExpressionCompiler
         }
     }
 
+    /// <summary>Where each compiled expression comes from and where its generated method is, for <c>/_local/api/expressions</c>.</summary>
+    private static IReadOnlyList<ExpressionInfo> Describe(IEnumerable<GeneratedFile> files)
+        => files.SelectMany(f => f.Methods.Select(m =>
+        {
+            var e = m.Handles[0];
+            var parts = e.Location.Split(" > ");
+            return new ExpressionInfo(
+                e.Location, e.SourceFile, e.SourceLine,
+                parts.Length >= 3 ? parts[1] : null, e.PolicyName,
+                f.FullPath, m.FirstLine, $"ApimLocal.Generated.{f.ClassName}.{m.Name}", e.IsBlock);
+        })).ToList();
+
     private static void Bind(IEnumerable<GeneratedFile> files, Assembly assembly)
     {
         foreach (var file in files)
@@ -379,6 +391,14 @@ public sealed class ExpressionCompiler
     }
 }
 
+/// <summary>
+/// One compiled expression: its policy file and line, section and policy, and the generated method that
+/// runs it (file, first line of the body, and full method name).
+/// </summary>
+public sealed record ExpressionInfo(
+    string Location, string SourceFile, int? SourceLine, string? Section, string Policy,
+    string GeneratedFile, int GeneratedLine, string Method, bool IsBlock);
+
 public sealed record ExpressionBuildResult(ExpressionAssembly? Assembly, IReadOnlyList<ConfigDiagnostic> Diagnostics, bool Reused)
 {
     public IReadOnlyList<string> Errors => Diagnostics.Select(d => d.Text).ToList();
@@ -389,8 +409,10 @@ public sealed class ExpressionAssembly
 {
     private readonly AssemblyLoadContext _context;
 
-    internal ExpressionAssembly(AssemblyLoadContext context, Assembly assembly, string hash, int generation, int methodCount, string root, string? path)
+    internal ExpressionAssembly(AssemblyLoadContext context, Assembly assembly, string hash, int generation, int methodCount, string root, string? path,
+        IReadOnlyList<ExpressionInfo> expressions)
     {
+        Expressions = expressions;
         _context = context;
         Path = path;
         Assembly = assembly;
@@ -404,6 +426,9 @@ public sealed class ExpressionAssembly
     public string Hash { get; }
     public int Generation { get; }
     public int MethodCount { get; }
+
+    /// <summary>Every compiled expression in this generation, with its policy and generated locations.</summary>
+    public IReadOnlyList<ExpressionInfo> Expressions { get; }
     public string Root { get; }
 
     /// <summary>The DLL on disk, with its PDB next to it, or null when loaded from memory.</summary>

@@ -232,6 +232,7 @@ public sealed class ConfigStore : IHostedService, IDisposable
             _log.Publish("config", new Newtonsoft.Json.Linq.JObject
             {
                 ["reason"] = reason,
+                ["generation"] = Current.Expressions?.Generation,
                 ["ok"] = LoadErrors.Count == 0,
                 ["errors"] = LoadErrors.Count,
             }.ToString(Newtonsoft.Json.Formatting.None));

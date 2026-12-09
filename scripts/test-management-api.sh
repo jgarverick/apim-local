@@ -119,6 +119,23 @@ check "info has the paths" jq -e --arg root "$root" --arg gen "$test_dir/generat
   '.paths.artifacts == ($root + "/config") and .paths.localSettings == ($root + "/apim-local.yaml") and .paths.overrides == null and .paths.generated == $gen' "$test_dir/info.json"
 check "info has the expression and start details" jq -e '.debugExpressions == true and (.startedAt | type == "string")' "$test_dir/info.json"
 
+# ---- Expressions and config events (#8)
+curl -fsS "$base/_local/api/expressions" > "$test_dir/expressions.json"
+check "expressions list the current generation" jq -e '(.generation | type == "number") and (.expressions | length > 0)' "$test_dir/expressions.json"
+check "an expression has its policy location" jq -e --arg path "$root/config/apis/shop/operations/get-order/policy.xml" \
+  '.expressions | any(.file == "apis/shop/operations/get-order/policy.xml" and .path == $path and .line == 9 and .section == "inbound" and .policy == "set-variable" and .isBlock == false)' "$test_dir/expressions.json"
+gen_file="$(jq -r '.expressions[] | select(.file == "apis/shop/operations/get-order/policy.xml" and .line == 9) | .generatedFile' "$test_dir/expressions.json")"
+gen_line="$(jq -r '.expressions[] | select(.file == "apis/shop/operations/get-order/policy.xml" and .line == 9) | .generatedLine' "$test_dir/expressions.json")"
+check "the generated line holds that expression" bash -c "sed -n '${gen_line}p' '$gen_file' | grep -q 'MatchedParameters'"
+check "the method name is fully qualified" jq -e '.expressions | all(.method | startswith("ApimLocal.Generated."))' "$test_dir/expressions.json"
+check "blocks are marked" jq -e '.expressions | any(.isBlock == true)' "$test_dir/expressions.json"
+curl -sN --max-time 4 "$base/_local/api/events" > "$test_dir/events.txt" &
+events_pid=$!
+sleep 1
+curl -fsS -X POST "$base/_local/api/reload" > /dev/null
+wait "$events_pid" 2>/dev/null || true
+check "config events include the generation" bash -c "grep -A1 '^event: config' '$test_dir/events.txt' | grep '^data:' | sed 's/^data: //' | jq -e '.generation | type == \"number\"'"
+
 curl -fsS "$base/_local/api/config" > "$test_dir/config.json"
 check "the sample config has no error diagnostics" jq -e '[.diagnostics[] | select(.severity == "error")] == []' "$test_dir/config.json"
 
