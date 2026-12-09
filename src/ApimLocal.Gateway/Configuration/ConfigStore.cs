@@ -43,6 +43,13 @@ public sealed class GatewayOptions
     /// </summary>
     public string? GeneratedPath { get; set; }
 
+    /// <summary>
+    /// When set, management endpoints require this key in the <c>X-ApimLocal-Key</c> header. Tools that
+    /// start the gateway generate one; pass it in the <c>Gateway__ManagementKey</c> environment variable
+    /// rather than on the command line, where other processes can read it.
+    /// </summary>
+    public string? ManagementKey { get; set; }
+
     /// <summary>Accepts self-signed backend certificates. Fine for local development; don't use it elsewhere.</summary>
     public bool AllowUntrustedBackendCertificates { get; set; } = true;
 

@@ -480,7 +480,47 @@ Set these in `appsettings.json`, as command-line arguments such as
 | `Gateway:AllowUntrustedBackendCertificates` | `true` | Accepts self-signed backend certificates. |
 | `Gateway:EmitTraceHeader` | `true` | Adds the `x-apim-local-trace` response header. |
 | `Gateway:DebugExpressions` | `true` | Compiles expressions without optimizations, so the debugger shows every local. Set it to `false` to measure performance closer to a release build. |
+| `Gateway:ManagementKey` | Not set | When set, management endpoints require it in the `X-ApimLocal-Key` header. For details, see [Management key](#management-key). |
 | `Gateway:GeneratedPath` | Not set | Folder for generated expression sources. When it isn't set, the gateway uses `.apim-local/generated` next to the artifacts folder. The Docker image uses `/tmp/apim-local/generated`. |
+
+### Command-line options
+
+These short options set the settings that tools pass most often. The long `--Gateway:*` forms keep working.
+
+| Option | Sets |
+| --- | --- |
+| `--artifacts <folder>` | `Gateway:ConfigPath` |
+| `--settings <file>` | `Gateway:LocalSettingsPath` |
+| `--overrides <file>` | `Gateway:OverridesPath` |
+| `--generated <folder>` | `Gateway:GeneratedPath` |
+| `--key <key>` | `Gateway:ManagementKey` |
+| `--port <port>` | Listens on `http://127.0.0.1:<port>`. With `0`, the OS picks a free port. |
+
+### Ready line
+
+When the gateway starts listening, it prints one line to standard output for tools that start it:
+
+```
+APIM-LOCAL-READY {"url":"http://127.0.0.1:39101","urls":["http://127.0.0.1:39101"],"pid":4120,"apiVersion":1,"configLoaded":true}
+```
+
+With `--port 0`, this line is how a tool learns which port the OS picked.
+
+### Management key
+
+The management API exposes subscription keys, tokens, and secret named values. To require a key on it, set
+`Gateway:ManagementKey`. Pass it in the `Gateway__ManagementKey` environment variable rather than with
+`--key`, because other processes on the machine can read a command line.
+
+With a key set:
+
+- `/_local/api/*`, `/_local/token`, `/_local/status`, `/_local/reload`, and `/_local/ui` require the key in the
+  `X-ApimLocal-Key` header. Without it, they return `401`.
+- `/_local/health`, the echo backend, and the OAuth emulator stay open, because discovery, backends, and
+  policies call them.
+- To open the control surface in a browser, go to `/_local/ui?key=<key>` once. The gateway sets an
+  `HttpOnly` cookie and redirects to `/_local/ui`, so the page and its live feed work without the key in
+  the address or in page script.
 
 ## Add a policy
 
