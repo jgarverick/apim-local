@@ -534,6 +534,7 @@ as they are.
 | `GET /_local/health` | Liveness check. Never requires a management key. |
 | `GET /_local/api/info` | The gateway's identity for tools: version, management `apiVersion`, process ID, runtime, OS, architecture, whether it's in a container, listening URLs, and its artifacts, settings, overrides, and generated paths. |
 | `GET /_local/api/expressions` | Every compiled expression in the current generation: its policy file, full path, and line, section, policy, generated file and line, full method name, and whether it's an `@{...}` block. |
+| `POST /_local/api/ui-session` | Returns a session, and the page path `/_local/ui?session=...`, for an embedded control surface. Needs the management key when one is set. For details, see [Management key](#management-key). |
 | `POST /_local/api/shutdown` | Stops the gateway cleanly, after in-flight requests finish. Returns `202`. |
 | `GET /_local/ui` | The control surface. |
 | `GET /_local/status` | Sources, routes, products, subscriptions, users, groups, warnings, and load errors. Same as `/_local/api/config`, which also returns `diagnostics`: each error and warning with its severity, code, message, file, full path, line, column, and, for expression compile errors, the generated file and line. |
@@ -609,6 +610,11 @@ With a key set:
 - To open the control surface in a browser, go to `/_local/ui?key=<key>` once. The gateway sets an
   `HttpOnly` cookie and redirects to `/_local/ui`, so the page and its live feed work without the key in
   the address or in page script.
+- To embed the control surface in another page, such as an editor webview, call
+  `POST /_local/api/ui-session` with the key and load the `path` it returns. Browsers don't set the
+  key's `SameSite=Strict` cookie in an embedded frame, so the page sends the session in the
+  `X-ApimLocal-Session` header instead, and in the address for its live feed. Sessions last until the
+  gateway stops, and they don't reveal the key.
 
 ## Add a policy
 

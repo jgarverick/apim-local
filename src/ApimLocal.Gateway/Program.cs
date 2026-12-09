@@ -26,6 +26,7 @@ builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gat
 builder.Services.AddHttpForwarder();
 
 builder.Services.AddSingleton<RequestLog>();
+builder.Services.AddSingleton<UiSessions>();
 builder.Services.AddSingleton<RuntimeToggles>();
 builder.Services.AddSingleton<ExpressionCompiler>();
 builder.Services.AddSingleton<ConfigLoader>();

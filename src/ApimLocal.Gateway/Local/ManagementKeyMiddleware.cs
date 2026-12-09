@@ -9,6 +9,9 @@ namespace ApimLocal.Local;
 /// Requires the management key (Gateway:ManagementKey) on management endpoints when one is set.
 /// Accepts it as the <c>X-ApimLocal-Key</c> header, or as the control surface's cookie, which
 /// <c>/_local/ui?key=…</c> sets so the page and its event stream work without the key in page script.
+/// An embedded control surface uses a <see cref="UiSessions"/> session instead: in the
+/// <c>X-ApimLocal-Session</c> header, or in the <c>session</c> query parameter for the page itself and its
+/// event stream, which can't send headers.
 /// </summary>
 public sealed class ManagementKeyMiddleware
 {
@@ -28,7 +31,7 @@ public sealed class ManagementKeyMiddleware
         _key = string.IsNullOrEmpty(key) ? null : Encoding.UTF8.GetBytes(key);
     }
 
-    public async Task InvokeAsync(HttpContext http)
+    public async Task InvokeAsync(HttpContext http, UiSessions sessions)
     {
         var path = http.Request.Path.Value ?? string.Empty;
         if (_key is null || !IsProtected(path))
@@ -37,7 +40,9 @@ public sealed class ManagementKeyMiddleware
             return;
         }
 
-        if (Matches(http.Request.Headers[HeaderName].ToString()) || Matches(http.Request.Cookies[CookieName]))
+        if (Matches(http.Request.Headers[HeaderName].ToString()) || Matches(http.Request.Cookies[CookieName])
+            || sessions.IsValid(http.Request.Headers[UiSessions.HeaderName].ToString())
+            || (path.TrimEnd('/') is "/_local/ui" or "/_local/api/events" && sessions.IsValid(http.Request.Query[UiSessions.QueryName].ToString())))
         {
             await _next(http);
             return;

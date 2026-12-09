@@ -177,6 +177,16 @@ check "the control surface needs the key" test "$(code "$url/_local/ui")" = 401
 curl -s -D "$test_dir/ui-headers.txt" -o /dev/null "$url/_local/ui?key=test-key"
 check "opening the control surface with the key sets an HttpOnly cookie" bash -c "grep -qi '^set-cookie: apim-local-key=test-key;.*httponly' '$test_dir/ui-headers.txt' && grep -qi '^location: /_local/ui' '$test_dir/ui-headers.txt'"
 check "the cookie authenticates the page's requests" test "$(code -b 'apim-local-key=test-key' "$url/_local/api/config")" = 200
+
+# Embedded control surface: a UI session instead of the cookie.
+session=$(curl -fsS -X POST -H 'X-ApimLocal-Key: test-key' "$url/_local/api/ui-session" | jq -r .session)
+check "minting a UI session needs the key" test "$(code -X POST "$url/_local/api/ui-session")" = 401
+check "a UI session is returned with the page path" test -n "$session" -a "$session" != null
+check "the session in the address opens the control surface" test "$(code "$url/_local/ui?session=$session")" = 200
+check "the session header authenticates the page's requests" test "$(code -H "X-ApimLocal-Session: $session" "$url/_local/api/config")" = 200
+check "the session in the address opens the event stream" bash -c "curl -s -m 2 -o /dev/null -w '%{http_code}' '$url/_local/api/events?session=$session' | grep -q 200"
+check "the session in the address doesn't open other endpoints" test "$(code "$url/_local/api/config?session=$session")" = 401
+check "an unknown session is refused" test "$(code -H 'X-ApimLocal-Session: nope' "$url/_local/api/config")" = 401
 stop_gateway
 
 echo "Management API checks passed."
