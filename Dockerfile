@@ -1,11 +1,17 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The build stage runs on the builder's native platform and cross-compiles for
+# TARGETARCH, so multi-architecture builds don't run the SDK under emulation.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
+ARG VERSION=0.1.0
 WORKDIR /src
 COPY src/ApimLocal.Gateway/ApimLocal.Gateway.csproj src/ApimLocal.Gateway/
-RUN dotnet restore src/ApimLocal.Gateway/ApimLocal.Gateway.csproj
+RUN dotnet restore src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -a $TARGETARCH
 COPY src/ src/
-RUN dotnet publish src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o /app --no-restore
+RUN dotnet publish src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -a $TARGETARCH --no-restore -p:Version=$VERSION -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+LABEL org.opencontainers.image.source=https://github.com/jgarverick/apim-local \
+      org.opencontainers.image.description="A local Azure API Management gateway that runs APIOps policies"
 WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_URLS=http://+:8080 \

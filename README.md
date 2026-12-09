@@ -53,6 +53,37 @@ reads local settings from `apim-local.yaml` in the repository root.
     The startup log lists every route, and warns about anything that can't run locally, such
     as a secret named value with no local value or an unsupported policy.
 
+### Install a released build
+
+Each version tag publishes the gateway as a .NET tool and as a container image for
+`linux/amd64` and `linux/arm64`. You don't need a clone of this repository for either one.
+
+To install the .NET tool, which needs the .NET 10 runtime:
+
+```bash
+dotnet tool install --global apim-local
+apim-local --artifacts /path/to/your-repo/artifacts --settings /path/to/your-repo/apim-local.yaml
+```
+
+Pass `--artifacts` when you run the tool. The default artifacts path is relative to the current
+folder, which only suits a clone of this repository. For the other options, see
+[Command-line options](#command-line-options).
+
+To run the container image:
+
+```bash
+docker run --rm -p 8080:8080 \
+  -v /path/to/your-repo/artifacts:/config:ro \
+  -v /path/to/your-repo/apim-local.yaml:/settings/apim-local.yaml:ro \
+  -e Gateway__LocalSettingsPath=/settings/apim-local.yaml \
+  ghcr.io/jgarverick/apim-local:latest
+```
+
+To cut a release, push a tag such as `v0.2.0`. The `Release` workflow packs and smoke-tests the
+tool, pushes it to NuGet with the `NUGET_API_KEY` secret, pushes the image to GitHub Container
+Registry, and creates a GitHub release with the package attached. To build everything without
+publishing, run the workflow manually and enter a version.
+
 ### Try the sample API
 
 1.  Get a dev token. The gateway signs it with the `jwt-signing-key` named value:
