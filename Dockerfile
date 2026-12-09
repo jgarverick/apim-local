@@ -14,7 +14,10 @@ LABEL org.opencontainers.image.source=https://github.com/jgarverick/apim-local \
       org.opencontainers.image.description="A local Azure API Management gateway that runs APIOps policies"
 WORKDIR /app
 COPY --from=build /app .
+# Urls, not only ASPNETCORE_URLS: appsettings.json sets Urls to localhost, and plain environment variables
+# load after it, so this makes the gateway listen on all interfaces where the published port reaches it.
 ENV ASPNETCORE_URLS=http://+:8080 \
+    Urls=http://+:8080 \
     Gateway__ConfigPath=/config \
     Gateway__PollIntervalSeconds=2 \
     Gateway__GeneratedPath=/tmp/apim-local/generated

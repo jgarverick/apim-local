@@ -5,7 +5,9 @@ using ApimLocal.Local;
 using ApimLocal.Pipeline;
 using ApimLocal.Policies;
 
-var builder = WebApplication.CreateBuilder(args);
+// Load appsettings.json from the gateway's own folder, not the current folder, so the .NET tool and
+// editors that start the gateway from your workspace get the same logging and defaults as dotnet run.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
 
 // Short options for the settings tools pass most. The long --Gateway:* forms keep working.
 builder.Configuration.AddCommandLine(args, new Dictionary<string, string>
