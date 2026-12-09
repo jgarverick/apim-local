@@ -15,6 +15,20 @@
       "justMyCode": true
     },
     {
+      "name": "Gateway (launch, break in policy XML)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build gateway",
+      "program": "${workspaceFolder}/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll",
+      "cwd": "${workspaceFolder}/src/ApimLocal.Gateway",
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Gateway__ExpressionSourceMapping": "policy"
+      },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
       "name": "Gateway (attach)",
       "type": "coreclr",
       "request": "attach",

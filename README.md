@@ -376,6 +376,41 @@ the same steps. You can also put `System.Diagnostics.Debugger.Break();` in an `@
 Exceptions thrown by an expression include the generated file and line in their stack trace,
 which the gateway writes to its log.
 
+### Break in the policy XML
+
+To set breakpoints in the policy files themselves instead of the generated files, set
+`Gateway:ExpressionSourceMapping` to `policy`. The gateway then wraps each expression in `#line`
+directives that point at its lines in the policy file, and hides the generated method's braces
+from the debugger:
+
+```csharp
+public static object Line9_SetVariable(GatewayContext context)
+#line hidden
+{
+#line 9 "/path/to/artifacts/apis/shop/operations/get-order/policy.xml"
+    return context.Request.MatchedParameters["orderId"];
+#line hidden
+}
+#line default
+```
+
+The debugger stops on the policy line where the expression's code starts, and steps through a
+multi-line `@{...}` block line by line. Locals, `context`, and hot reload work the same way as with
+the generated files.
+
+1.  In VS Code, set `"debug.allowBreakpointsEverywhere": true` in your settings, because VS Code
+    doesn't allow breakpoints in XML files otherwise.
+1.  Select **Gateway (launch, break in policy XML)** in **Run and Debug** and press F5.
+1.  Set a breakpoint on the line of an expression in a `policy.xml` file. For an `@{...}` block,
+    use a line of code inside the block, not the line with `@{`.
+
+`GET /_local/api/expressions` reports the line each expression's code starts on as `codeLine`.
+
+> [!NOTE]
+> The PDB records the policy path as the gateway sees it. In Docker, that's a path under
+> `/config`, so map it to your local folder with the debugger's source file map. The
+> end-to-end test covers netcoredbg. The VS Code C# debugger and Visual Studio aren't tested yet.
+
 ### Hot reload and breakpoints
 
 Editing a policy doesn't need a restart. On reload, the gateway regenerates the sources, compiles
@@ -414,6 +449,9 @@ generation.
     ```bash
     python3 scripts/debug-test.py --netcoredbg /path/to/netcoredbg --pid <gateway process id>
     ```
+
+    For a gateway started with `Gateway:ExpressionSourceMapping=policy`, add `--mapping policy`
+    to set the breakpoints in the policy XML instead.
 
 The script needs Python 3.9 or later and no other packages. It restores the policy file it edits.
 
@@ -512,6 +550,7 @@ Set these in `appsettings.json`, as command-line arguments such as
 | `Gateway:EmitTraceHeader` | `true` | Adds the `x-apim-local-trace` response header. |
 | `Gateway:DebugExpressions` | `true` | Compiles expressions without optimizations, so the debugger shows every local. Set it to `false` to measure performance closer to a release build. |
 | `Gateway:ManagementKey` | Not set | When set, management endpoints require it in the `X-ApimLocal-Key` header. For details, see [Management key](#management-key). |
+| `Gateway:ExpressionSourceMapping` | `generated` | Where debuggers show expression code: `generated` for the `.g.cs` files, or `policy` for the policy XML. For details, see [Break in the policy XML](#break-in-the-policy-xml). |
 | `Gateway:GeneratedPath` | Not set | Folder for generated expression sources. When it isn't set, the gateway uses `.apim-local/generated` next to the artifacts folder. The Docker image uses `/tmp/apim-local/generated`. |
 
 ### Command-line options

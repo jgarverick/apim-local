@@ -44,6 +44,13 @@ public sealed class GatewayOptions
     public string? GeneratedPath { get; set; }
 
     /// <summary>
+    /// Where debuggers show expression code: <c>generated</c> (the default) steps through the generated .g.cs
+    /// files, and <c>policy</c> steps through the policy XML files, so you set breakpoints in policy.xml.
+    /// With <c>policy</c>, your editor must allow breakpoints in XML files.
+    /// </summary>
+    public string ExpressionSourceMapping { get; set; } = "generated";
+
+    /// <summary>
     /// When set, management endpoints require this key in the <c>X-ApimLocal-Key</c> header. Tools that
     /// start the gateway generate one; pass it in the <c>Gateway__ManagementKey</c> environment variable
     /// rather than on the command line, where other processes can read it.

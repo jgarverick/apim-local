@@ -55,6 +55,7 @@ public static class ManagementEndpoints
                     ["generated"] = compiler.GeneratedRoot,
                 },
                 ["debugExpressions"] = gateway.DebugExpressions,
+                ["expressionSourceMapping"] = compiler.MapToPolicy ? "policy" : "generated",
                 ["startedAt"] = StartedAt,
             });
         });
@@ -73,6 +74,7 @@ public static class ManagementEndpoints
                     ["file"] = e.SourceFile,
                     ["path"] = Path.IsPathRooted(e.SourceFile) ? e.SourceFile : Path.GetFullPath(Path.Combine(sources.ArtifactsRoot, e.SourceFile)),
                     ["line"] = e.SourceLine,
+                    ["codeLine"] = e.CodeLine,
                     ["section"] = e.Section,
                     ["policy"] = e.Policy,
                     ["generatedFile"] = e.GeneratedFile,

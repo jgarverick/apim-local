@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
@@ -77,6 +78,9 @@ public sealed class ExpressionCompiler
     /// <summary>Creates an unbound expression. <see cref="Build"/> compiles it and binds its delegate.</summary>
     public CompiledExpression Register(string code, string location, bool isBlock) => new(code, location, isBlock);
 
+    /// <summary>True when Gateway:ExpressionSourceMapping is <c>policy</c>: sequence points map to the policy XML files.</summary>
+    public bool MapToPolicy => string.Equals(_options.ExpressionSourceMapping, "policy", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Generates, compiles, and loads the expressions, then binds each one to its compiled method.
     /// When <paramref name="emit"/> is false (other configuration errors exist), only compile errors are reported.
@@ -86,7 +90,7 @@ public sealed class ExpressionCompiler
         lock (_lock)
         {
             var root = GeneratedRoot;
-            var files = Generate(expressions, root);
+            var files = Generate(expressions, root, Path.GetFullPath(_options.ConfigPath), MapToPolicy);
             var hash = Hash(files);
 
             if (emit && _last is { IsUnloaded: false } last && last.Hash == hash)
@@ -134,14 +138,19 @@ public sealed class ExpressionCompiler
 
     // ------------------------------------------------------------------ Source generation
 
-    private sealed record GeneratedMethod(string Name, IReadOnlyList<CompiledExpression> Handles, int FirstLine, int LastLine);
+    private sealed record GeneratedMethod(string Name, IReadOnlyList<CompiledExpression> Handles, int FirstLine, int LastLine, int CodeStart, int? CodeLine);
 
     private sealed record GeneratedFile(string RelativePath, string FullPath, string ClassName, string Text, List<GeneratedMethod> Methods);
 
-    /// <summary>One file per policy file, one method per distinct expression, ordered by line so unchanged files stay stable.</summary>
-    private static List<GeneratedFile> Generate(IReadOnlyList<CompiledExpression> expressions, string root)
+    /// <summary>
+    /// One file per policy file, one method per distinct expression, ordered by line so unchanged files stay stable.
+    /// When <paramref name="mapToPolicy"/> is set, each expression body is wrapped in <c>#line</c> directives that
+    /// point at its lines in the policy file, so debuggers step through the policy XML instead of the .g.cs file.
+    /// </summary>
+    private static List<GeneratedFile> Generate(IReadOnlyList<CompiledExpression> expressions, string root, string policyRoot, bool mapToPolicy)
     {
         var files = new List<GeneratedFile>();
+        var policyLines = new Dictionary<string, string[]?>(StringComparer.Ordinal);
         var classNames = new HashSet<string>(StringComparer.Ordinal);
 
         var byFile = expressions
@@ -191,12 +200,28 @@ public sealed class ExpressionCompiler
                 if (methods.Count > 0) Append();
                 Append($"    // {e.Location}");
                 Append($"    public static object {name}(GatewayContext context)");
+                var (prefix, code, suffix) = Body(e);
+                var mapped = PolicyLocation(e, code, policyRoot, policyLines);
+                // A debugger such as netcoredbg files a method under the document of its first sequence point, so
+                // when mapping to the policy, hide the braces: every visible sequence point is then in the policy.
+                var map = mapToPolicy && mapped is not null;
+                if (map)
+                {
+                    (prefix, code, suffix) = Body(e, statementOnFirstLine: true);
+                    Append("#line hidden");
+                }
                 Append("    {");
                 var first = line;
-                foreach (var codeLine in Body(e)) Append(codeLine);
+                foreach (var codeLine in prefix) Append(codeLine);
+                if (map) Append($"#line {mapped!.Value.Line} \"{mapped.Value.Path}\"");
+                var codeStart = line;
+                foreach (var codeLine in code) Append(codeLine);
+                foreach (var codeLine in suffix) Append(codeLine);
+                if (map) Append("#line hidden");
                 var last = line - 1;
                 Append("    }");
-                methods.Add(new GeneratedMethod(name, handles, first, last));
+                if (map) Append("#line default");
+                methods.Add(new GeneratedMethod(name, handles, first, last, codeStart, mapped?.Line));
             }
 
             Append("}");
@@ -205,8 +230,15 @@ public sealed class ExpressionCompiler
         return files;
     }
 
-    /// <summary>The method body: <c>return expr;</c> for <c>@(...)</c>, the statements for <c>@{...}</c>.</summary>
-    private static IEnumerable<string> Body(CompiledExpression e)
+    /// <summary>
+    /// The method body: <c>return expr;</c> for <c>@(...)</c>, the statements for <c>@{...}</c>. Code holds the
+    /// lines that come from the policy, one per policy line; prefix and suffix are lines the generator adds.
+    /// </summary>
+    /// <remarks>
+    /// With <paramref name="statementOnFirstLine"/>, a multi-line <c>@(...)</c> starts its <c>return (</c> on the
+    /// first code line, so the statement's sequence point maps to the policy line where the expression starts.
+    /// </remarks>
+    private static (string[] Prefix, string[] Code, string[] Suffix) Body(CompiledExpression e, bool statementOnFirstLine = false)
     {
         var lines = e.Code.Replace("\r\n", "\n").Split('\n').ToList();
         while (lines.Count > 0 && string.IsNullOrWhiteSpace(lines[0])) lines.RemoveAt(0);
@@ -217,9 +249,43 @@ public sealed class ExpressionCompiler
         var indent = lines.Skip(1).Where(l => l.Trim().Length > 0).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
         var dedented = lines.Select((l, i) => i == 0 ? l.Trim() : (l.Length >= indent ? l[indent..] : l.TrimStart()).TrimEnd()).ToList();
 
-        if (e.IsBlock) return dedented.Select(l => l.Length == 0 ? string.Empty : "        " + l);
-        if (dedented.Count == 1) return new[] { $"        return {dedented[0]};" };
-        return new[] { "        return (" }.Concat(dedented.Select(l => "            " + l)).Append("        );");
+        if (e.IsBlock) return (Array.Empty<string>(), dedented.Select(l => l.Length == 0 ? string.Empty : "        " + l).ToArray(), Array.Empty<string>());
+        if (dedented.Count == 1) return (Array.Empty<string>(), new[] { $"        return {dedented[0]};" }, Array.Empty<string>());
+        if (statementOnFirstLine)
+            return (Array.Empty<string>(), dedented.Select((l, i) => i == 0 ? "        return (" + l : "            " + l).ToArray(), new[] { "        );" });
+        return (new[] { "        return (" }, dedented.Select(l => "            " + l).ToArray(), new[] { "        );" });
+    }
+
+    /// <summary>
+    /// The policy file and the line where the expression's first line of code is. The recorded line is the
+    /// element's, so search forward from it: an attribute can sit on a later line of a multi-line element, and
+    /// a <c>@{</c> block's code usually starts on the next line. Falls back to the element's line.
+    /// </summary>
+    private static (string Path, int Line)? PolicyLocation(CompiledExpression e, string[] code, string policyRoot, Dictionary<string, string[]?> cache)
+    {
+        if (e.SourceLine is not { } start) return null;
+        var path = Path.IsPathRooted(e.SourceFile) ? e.SourceFile : Path.GetFullPath(Path.Combine(policyRoot, e.SourceFile));
+        if (!cache.TryGetValue(path, out var lines))
+        {
+            try { lines = File.Exists(path) ? File.ReadAllLines(path) : null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { lines = null; }
+            cache[path] = lines;
+        }
+        if (lines is null) return null;
+
+        var needle = code.Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        if (needle is not null && code.Length == 1 && !e.IsBlock && needle.StartsWith("return ", StringComparison.Ordinal))
+            needle = needle["return ".Length..^1].Trim();
+        if (!string.IsNullOrEmpty(needle))
+        {
+            for (var i = start - 1; i < lines.Length && i < start + 200; i++)
+            {
+                if (i < 0) continue;
+                if (lines[i].Contains(needle, StringComparison.Ordinal) || WebUtility.HtmlDecode(lines[i]).Contains(needle, StringComparison.Ordinal))
+                    return (path, i + 1);
+            }
+        }
+        return (path, start);
     }
 
     /// <summary>apis/shop/operations/get-order/policy.xml → apis/shop/operations/get-order.g.cs</summary>
@@ -334,9 +400,9 @@ public sealed class ExpressionCompiler
             var e = m.Handles[0];
             var parts = e.Location.Split(" > ");
             return new ExpressionInfo(
-                e.Location, e.SourceFile, e.SourceLine,
+                e.Location, e.SourceFile, e.SourceLine, m.CodeLine,
                 parts.Length >= 3 ? parts[1] : null, e.PolicyName,
-                f.FullPath, m.FirstLine, $"ApimLocal.Generated.{f.ClassName}.{m.Name}", e.IsBlock);
+                f.FullPath, m.CodeStart, $"ApimLocal.Generated.{f.ClassName}.{m.Name}", e.IsBlock);
         })).ToList();
 
     private static void Bind(IEnumerable<GeneratedFile> files, Assembly assembly)
@@ -392,11 +458,11 @@ public sealed class ExpressionCompiler
 }
 
 /// <summary>
-/// One compiled expression: its policy file and line, section and policy, and the generated method that
-/// runs it (file, first line of the body, and full method name).
+/// One compiled expression: its policy file, the element's line and the line its code starts on, section and
+/// policy, and the generated method that runs it (file, first line of code, and full method name).
 /// </summary>
 public sealed record ExpressionInfo(
-    string Location, string SourceFile, int? SourceLine, string? Section, string Policy,
+    string Location, string SourceFile, int? SourceLine, int? CodeLine, string? Section, string Policy,
     string GeneratedFile, int GeneratedLine, string Method, bool IsBlock);
 
 public sealed record ExpressionBuildResult(ExpressionAssembly? Assembly, IReadOnlyList<ConfigDiagnostic> Diagnostics, bool Reused)
