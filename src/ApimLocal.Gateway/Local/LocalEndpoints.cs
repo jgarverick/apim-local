@@ -172,6 +172,7 @@ public static class LocalEndpoints
             ["loadedAt"] = snapshot == GatewaySnapshot.Empty ? null : snapshot.LoadedAt,
             ["sources"] = new JArray(snapshot.Sources),
             ["errors"] = new JArray(store.LoadErrors),
+            ["diagnostics"] = new JArray(store.LoadDiagnostics.Concat(snapshot.WarningDiagnostics).Select(d => d.ToJson(store.ResolveSources()))),
             ["warnings"] = new JArray(snapshot.Warnings),
             ["expressions"] = snapshot.ExpressionCount,
             ["generatedPath"] = snapshot.Expressions?.Root,

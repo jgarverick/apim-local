@@ -16,9 +16,16 @@ namespace ApimLocal.Configuration;
 public sealed class ConfigLoadException : Exception
 {
     public ConfigLoadException(IReadOnlyList<string> errors)
-        : base($"Configuration failed to load with {errors.Count} error(s).") => Errors = errors;
+        : base($"Configuration failed to load with {errors.Count} error(s).")
+    {
+        Errors = errors;
+        Diagnostics = errors.ToDiagnostics("error");
+    }
 
     public IReadOnlyList<string> Errors { get; }
+
+    /// <summary>The errors with their locations, for tools such as the VS Code extension.</summary>
+    public IReadOnlyList<ConfigDiagnostic> Diagnostics { get; }
 }
 
 /// <summary>What to load: the APIOps artifacts folder plus optional override and overlay files.</summary>
@@ -61,8 +68,8 @@ public sealed class ConfigLoader
         var root = sources.ArtifactsRoot;
         if (!Directory.Exists(root)) throw new ConfigLoadException(new[] { $"Artifacts folder '{Path.GetFullPath(root)}' doesn't exist." });
 
-        var errors = new List<string>();
-        var warnings = new List<string>();
+        var errors = new DiagnosticList();
+        var warnings = new DiagnosticList();
         var expressions = new List<CompiledExpression>();
         var applied = new List<string> { Path.GetFullPath(root) };
 
@@ -146,7 +153,7 @@ public sealed class ConfigLoader
 
         // Compile errors are reported even when other errors exist, but code is only loaded for a clean configuration.
         var build = _compiler.Build(expressions, emit: errors.Count == 0);
-        errors.AddRange(build.Errors);
+        foreach (var diagnostic in build.Diagnostics) errors.Report(diagnostic);
         if (errors.Count > 0) throw new ConfigLoadException(errors);
 
         return new GatewaySnapshot
@@ -161,6 +168,7 @@ public sealed class ConfigLoader
             Subscriptions = subscriptions,
             NamedValues = namedValues,
             Warnings = warnings.Distinct().ToList(),
+            WarningDiagnostics = warnings.ToDiagnostics("warning"),
             Sources = applied,
             EffectivePolicies = effective,
             PolicyNames = seen.Order().ToList(),
@@ -800,9 +808,17 @@ public sealed class ConfigLoader
                 if (_namedValues.TryGetValue(name, out var value))
                     return value.TrimStart().StartsWith('@') ? value : SecurityElement.Escape(value);
 
-                _warnings.Add(_unresolved.TryGetValue(name, out var kind)
-                    ? $"{label}: named value '{name}' is {kind} with no value in the extract. Set it under namedValues in apim-local.yaml."
-                    : $"{label}: named value '{name}' isn't defined.");
+                var message = _unresolved.TryGetValue(name, out var kind)
+                    ? $"named value '{name}' is {kind} with no value in the extract. Set it under namedValues in apim-local.yaml."
+                    : $"named value '{name}' isn't defined.";
+                _warnings.Report(new ConfigDiagnostic
+                {
+                    Code = "named-value",
+                    File = label,
+                    Line = raw[..m.Index].Count(c => c == '\n') + 1,
+                    Message = message,
+                    Text = $"{label}: {message}",
+                });
                 return m.Value;
             });
 
@@ -812,7 +828,15 @@ public sealed class ConfigLoader
             }
             catch (XmlException ex)
             {
-                _errors.Add($"{label}: invalid XML at line {ex.LineNumber}, position {ex.LinePosition}: {ex.Message}");
+                _errors.Report(new ConfigDiagnostic
+                {
+                    Code = "xml-invalid",
+                    File = label,
+                    Line = ex.LineNumber,
+                    Column = ex.LinePosition,
+                    Message = ex.Message,
+                    Text = $"{label}: invalid XML at line {ex.LineNumber}, position {ex.LinePosition}: {ex.Message}",
+                });
                 return null;
             }
         }
@@ -839,7 +863,16 @@ public sealed class ConfigLoader
                 }
                 if (!_fragments.TryGetValue(id, out var path))
                 {
-                    _errors.Add($"{include.Attribute(PolicyParseContext.SourceAttribute)?.Value}: fragment '{id}' wasn't found under policy fragments/.");
+                    var source = include.Attribute(PolicyParseContext.SourceAttribute)?.Value;
+                    var at = source is null ? null : System.Text.RegularExpressions.Regex.Match(source, @"^(.*?)(?::(\d+))?$");
+                    _errors.Report(new ConfigDiagnostic
+                    {
+                        Code = "fragment",
+                        File = at?.Groups[1].Value,
+                        Line = at is { Success: true } && at.Groups[2].Success ? int.Parse(at.Groups[2].Value) : null,
+                        Message = $"fragment '{id}' wasn't found under policy fragments/.",
+                        Text = $"{source}: fragment '{id}' wasn't found under policy fragments/.",
+                    });
                     include.Remove();
                     continue;
                 }

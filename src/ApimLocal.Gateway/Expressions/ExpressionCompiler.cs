@@ -92,7 +92,7 @@ public sealed class ExpressionCompiler
             if (emit && _last is { IsUnloaded: false } last && last.Hash == hash)
             {
                 Bind(files, last.Assembly);
-                return new ExpressionBuildResult(last, Array.Empty<string>(), Reused: true);
+                return new ExpressionBuildResult(last, Array.Empty<ConfigDiagnostic>(), Reused: true);
             }
 
             WriteSources(files, root);
@@ -128,7 +128,7 @@ public sealed class ExpressionCompiler
             _last = new ExpressionAssembly(context, assembly, hash, generation, files.Sum(f => f.Methods.Count), root, dllPath);
             _logger.LogInformation("Compiled {Count} expression(s) into generation {Generation} ({Mode}). Sources: {Root}",
                 _last.MethodCount, generation, _options.DebugExpressions ? "debug" : "release", root);
-            return new ExpressionBuildResult(_last, Array.Empty<string>(), Reused: false);
+            return new ExpressionBuildResult(_last, Array.Empty<ConfigDiagnostic>(), Reused: false);
         }
     }
 
@@ -341,9 +341,9 @@ public sealed class ExpressionCompiler
     }
 
     /// <summary>Reports compile errors against the policy file and line, with the generated location for reference.</summary>
-    private static List<string> MapErrors(IEnumerable<Diagnostic> diagnostics, IReadOnlyList<GeneratedFile> files, string root)
+    private static List<ConfigDiagnostic> MapErrors(IEnumerable<Diagnostic> diagnostics, IReadOnlyList<GeneratedFile> files, string root)
     {
-        var errors = new List<string>();
+        var errors = new List<ConfigDiagnostic>();
         foreach (var group in diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).GroupBy(d =>
         {
             var span = d.Location.GetLineSpan();
@@ -356,20 +356,33 @@ public sealed class ExpressionCompiler
             var messages = group.SelectMany(g => g.Select(d => d.GetMessage(CultureInfo.InvariantCulture))).Distinct().ToList();
             if (method is null)
             {
-                errors.Add($"Generated expression code failed to compile: {string.Join(" ", messages)}");
+                var text = $"Generated expression code failed to compile: {string.Join(" ", messages)}";
+                errors.Add(new ConfigDiagnostic { Code = "expression-compile", Message = text, Text = text });
                 continue;
             }
             var e = method.Handles[0];
-            var where = $"{file!.FullPath}:{group.Min(g => g.Key.Line)}";
+            var generatedLine = group.Min(g => g.Key.Line);
             var code = e.Code.ReplaceLineEndings(" ").Trim();
-            errors.Add($"{e.Location}: expression failed to compile:{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", messages)}" +
-                       $"{Environment.NewLine}  Code: {(code.Length > 200 ? code[..200] + "…" : code)}{Environment.NewLine}  Generated: {where}");
+            errors.Add(new ConfigDiagnostic
+            {
+                Code = "expression-compile",
+                File = e.SourceFile,
+                Line = e.SourceLine,
+                Message = string.Join(" ", messages),
+                GeneratedFile = file!.FullPath,
+                GeneratedLine = generatedLine,
+                Text = $"{e.Location}: expression failed to compile:{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", messages)}" +
+                       $"{Environment.NewLine}  Code: {(code.Length > 200 ? code[..200] + "…" : code)}{Environment.NewLine}  Generated: {file.FullPath}:{generatedLine}",
+            });
         }
         return errors;
     }
 }
 
-public sealed record ExpressionBuildResult(ExpressionAssembly? Assembly, IReadOnlyList<string> Errors, bool Reused);
+public sealed record ExpressionBuildResult(ExpressionAssembly? Assembly, IReadOnlyList<ConfigDiagnostic> Diagnostics, bool Reused)
+{
+    public IReadOnlyList<string> Errors => Diagnostics.Select(d => d.Text).ToList();
+}
 
 /// <summary>One compiled generation of expressions, loaded in its own collectible load context.</summary>
 public sealed class ExpressionAssembly

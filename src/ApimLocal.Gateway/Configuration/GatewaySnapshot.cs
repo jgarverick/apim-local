@@ -39,6 +39,9 @@ public sealed class GatewaySnapshot
     public required IReadOnlyDictionary<string, string> NamedValues { get; init; }
     public required IReadOnlyList<string> Warnings { get; init; }
 
+    /// <summary>The warnings with their locations, for tools such as the VS Code extension.</summary>
+    public IReadOnlyList<ConfigDiagnostic> WarningDiagnostics { get; init; } = Array.Empty<ConfigDiagnostic>();
+
     /// <summary>The artifact folder and any override and overlay files that were applied.</summary>
     public required IReadOnlyList<string> Sources { get; init; }
 
