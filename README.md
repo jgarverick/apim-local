@@ -310,6 +310,8 @@ The existing token endpoint remains a development token minter, not an identity 
 The gateway serves a control surface at `http://localhost:8080/_local/ui`. It's a single page
 built into the gateway, with no external dependencies, so it works offline and in containers.
 
+![The control surface's Requests view, with a request's policy trace and stages](docs/images/control-surface-requests-dark.png)
+
 | View | What it shows |
 | --- | --- |
 | **Overview** | Loaded APIs with their routes, revisions, versions, products, and backends; subscriptions and their keys; sources; load errors and warnings. |
@@ -325,6 +327,36 @@ permanently, add it to `disabledPolicies` in `apim-local.yaml`.
 > The control surface and local API expose subscription keys, tokens, user information, and
 > named values, including secrets from `apim-local.yaml`. They're meant for local development
 > only, so don't expose the gateway's port beyond your machine.
+
+## VS Code extension
+
+The [APIM Local extension](extension/README.md) starts the gateway from VS Code as the .NET tool, a
+DLL, a project, or a container, or attaches to one that's already running. It shows the gateway's
+state in the status bar and opens the control surface in an editor panel.
+
+![VS Code with the control surface in an editor panel and the gateway running in the status bar](docs/images/vscode-control-surface-dark.png)
+
+To try it before it's on the Marketplace, download the `vsix` artifact from a CI run and install it
+with **Extensions: Install from VSIX...** in the Command Palette.
+
+## Screenshots
+
+`docs/images` holds screenshots of the control surface and the extension, in dark and light themes,
+for docs and posts. To capture them again after a UI change:
+
+1.  Set up a workspace with an `artifacts` folder and `apim-local.yaml`, such as a copy of `config/`
+    and the sample settings. The folder name appears in the images.
+1.  For the control surface, start the gateway against it, then run
+    `python3 scripts/screenshots.py`. It needs Playwright for Python and Chrome or Chromium.
+1.  For the extension, install the `apim-local` tool so it's on `PATH`, run the extension's
+    integration tests once so VS Code is downloaded, and then run this from `extension/`:
+
+    ```bash
+    npm run build && npx vsce package --no-dependencies
+    npm run screenshots -- --workspace /path/to/workspace --theme dark --vsix apim-local-0.1.0.vsix
+    ```
+
+    Run it as a normal user, and under `xvfb-run` on Linux without a display.
 
 ## How it works
 
