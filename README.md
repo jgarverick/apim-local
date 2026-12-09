@@ -80,9 +80,27 @@ docker run --rm -p 8080:8080 \
 ```
 
 To cut a release, push a tag such as `v0.2.0`. The `Release` workflow packs and smoke-tests the
-tool, pushes it to NuGet with the `NUGET_API_KEY` secret, pushes the image to GitHub Container
-Registry, and creates a GitHub release with the package attached. To build everything without
-publishing, run the workflow manually and enter a version.
+tool, pushes it to NuGet, pushes the image to GitHub Container Registry, and creates a GitHub
+release with the package attached. To build everything without publishing, run the workflow
+manually and enter a version.
+
+The workflow publishes to NuGet with
+[trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), so no
+NuGet API key is stored in the repository. Before the first release:
+
+1.  On nuget.org, open your user menu, select **Trusted Publishing**, and create a policy with
+    these values:
+
+    - **Repository Owner:** `jgarverick`
+    - **Repository:** `apim-local`
+    - **Workflow File:** `release.yml`
+    - **Environment:** leave empty
+
+1.  In the repository's **Settings** > **Secrets and variables** > **Actions**, add a
+    `NUGET_USER` secret with your nuget.org profile name, not your email address.
+
+A policy for a private repository stays temporarily active for 7 days until its first successful
+publish. If that window passes first, reactivate the policy on the **Trusted Publishing** page.
 
 ### Try the sample API
 
