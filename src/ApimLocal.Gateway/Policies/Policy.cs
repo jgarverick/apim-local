@@ -168,7 +168,15 @@ public sealed class PolicyParseContext
     public void Warn(XElement element, string message)
     {
         var source = element.AncestorsAndSelf().Select(e => e.Attribute(SourceAttribute)?.Value).FirstOrDefault(s => s is not null) ?? DefaultSource;
-        Warnings.Add($"{source} > {Section.ToString().ToLowerInvariant()} > {element.Name.LocalName}: {message}");
+        var at = System.Text.RegularExpressions.Regex.Match(source, @"^(.*?)(?::(\d+))?$");
+        Warnings.Report(new ConfigDiagnostic
+        {
+            Code = "policy",
+            File = at.Groups[1].Value,
+            Line = at.Groups[2].Success ? int.Parse(at.Groups[2].Value) : null,
+            Message = $"{element.Name.LocalName}: {message}",
+            Text = $"{source} > {Section.ToString().ToLowerInvariant()} > {element.Name.LocalName}: {message}",
+        });
     }
 }
 

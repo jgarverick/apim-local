@@ -73,6 +73,9 @@ public sealed class ConfigStore : IHostedService, IDisposable
 
     public GatewaySnapshot Current { get; private set; } = GatewaySnapshot.Empty;
     public IReadOnlyList<string> LoadErrors { get; private set; } = Array.Empty<string>();
+
+    /// <summary>The load errors with their locations, for tools such as the VS Code extension.</summary>
+    public IReadOnlyList<ConfigDiagnostic> LoadDiagnostics { get; private set; } = Array.Empty<ConfigDiagnostic>();
     public string ConfigRoot => Path.GetFullPath(_options.ConfigPath);
 
     public ConfigSources ResolveSources()
@@ -193,6 +196,7 @@ public sealed class ConfigStore : IHostedService, IDisposable
                 }, TaskScheduler.Default);
             }
             LoadErrors = Array.Empty<string>();
+            LoadDiagnostics = Array.Empty<ConfigDiagnostic>();
 
             _logger.LogInformation(
                 "Config loaded ({Reason}) in {Elapsed}ms: {ApiCount} API(s), {OperationCount} operation(s), {ExpressionCount} expression(s)",
@@ -211,6 +215,7 @@ public sealed class ConfigStore : IHostedService, IDisposable
         catch (ConfigLoadException ex)
         {
             LoadErrors = ex.Errors;
+            LoadDiagnostics = ex.Diagnostics;
             _logger.LogError("Config reload ({Reason}) failed; {Behavior}:{NewLine}{Errors}",
                 reason, Current == GatewaySnapshot.Empty ? "no configuration is active" : "keeping the previous configuration",
                 Environment.NewLine, string.Join(Environment.NewLine, ex.Errors.Select(e => "  • " + e)));
@@ -218,6 +223,7 @@ public sealed class ConfigStore : IHostedService, IDisposable
         catch (Exception ex)
         {
             LoadErrors = new[] { ex.Message };
+            LoadDiagnostics = new[] { new ConfigDiagnostic { Message = ex.Message, Text = ex.Message } };
             _logger.LogError(ex, "Config reload ({Reason}) failed", reason);
         }
         finally

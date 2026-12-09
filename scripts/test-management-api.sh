@@ -18,11 +18,14 @@ base="http://127.0.0.1:$port"
 
 dotnet build "$root/ApimLocal.sln" --nologo >/dev/null
 
+# start_gateway <artifacts folder> <local settings file> [extra arguments]
 start_gateway() {
+  local artifacts="$1" settings="$2"
+  shift 2
   dotnet "$root/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll" \
     --urls "$base" \
-    --Gateway:ConfigPath="$root/config" \
-    --Gateway:LocalSettingsPath="$root/apim-local.yaml" \
+    --Gateway:ConfigPath="$artifacts" \
+    --Gateway:LocalSettingsPath="$settings" \
     --Gateway:GeneratedPath="$test_dir/generated" \
     --Gateway:WatchConfig=false \
     "$@" > "$test_dir/gateway.log" 2>&1 &
@@ -37,6 +40,12 @@ start_gateway() {
   exit 1
 }
 
+stop_gateway() {
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  pid=""
+}
+
 check() {
   local name="$1"
   shift
@@ -48,10 +57,59 @@ check() {
   fi
 }
 
-start_gateway
+# =====================================================================
+# Diagnostics (#7), against a scratch artifacts folder that changes between reloads.
+# =====================================================================
+diag="$test_dir/diag-artifacts"
+mkdir -p "$diag/apis/diag"
+printf '{"properties":{"path":"diag","subscriptionRequired":false}}\n' > "$diag/apis/diag/apiInformation.json"
+printf 'subscriptions: []\n' > "$test_dir/diag-local.yaml"
 
-# ---- Health and info (#6)
-check "health answers" bash -c "curl -fsS '$base/_local/health' | jq -e '.status == \"ok\"' >/dev/null"
+# write_policy <value element content>: line 3 holds an unsupported policy, line 4 the expression.
+write_policy() {
+  {
+    echo '<policies>'
+    echo '  <inbound>'
+    echo '    <unknown-thing />'
+    echo "    <set-header name=\"x-test\" exists-action=\"override\"><value>$1</value></set-header>"
+    echo '  </inbound>'
+    echo '  <backend><forward-request /></backend>'
+    echo '  <outbound />'
+    echo '  <on-error />'
+    echo '</policies>'
+  } > "$diag/apis/diag/policy.xml"
+}
+reload() {
+  curl -fsS -X POST "$base/_local/api/reload" > /dev/null
+  curl -fsS "$base/_local/api/config" > "$test_dir/config.json"
+}
+
+write_policy '@(context.Request.Method)'
+start_gateway "$diag" "$test_dir/diag-local.yaml"
+curl -fsS "$base/_local/api/config" > "$test_dir/config.json"
+check "a policy warning has its file and line" jq -e --arg path "$diag/apis/diag/policy.xml" \
+  '.diagnostics | any(.severity == "warning" and .code == "policy" and .file == "apis/diag/policy.xml" and .path == $path and .line == 3 and (.message | startswith("unknown-thing")))' "$test_dir/config.json"
+
+write_policy '@(context.Request.Nope)'
+reload
+check "a compile error has the policy file and line" jq -e \
+  '.diagnostics | any(.severity == "error" and .code == "expression-compile" and .file == "apis/diag/policy.xml" and .line == 4 and (.message | contains("Nope")))' "$test_dir/config.json"
+check "a compile error has the generated file and line" jq -e --arg gen "$test_dir/generated/apis/diag.g.cs" \
+  '.diagnostics | any(.code == "expression-compile" and .generatedFile == $gen and (.generatedLine | type == "number"))' "$test_dir/config.json"
+
+write_policy '<broken'
+reload
+check "invalid XML has its line and column" jq -e \
+  '.diagnostics | any(.severity == "error" and .code == "xml-invalid" and .file == "apis/diag/policy.xml" and .line == 4 and (.column | type == "number"))' "$test_dir/config.json"
+check "the string lists are still there" jq -e '(.errors | length) > 0 and (.warnings | type == "array")' "$test_dir/config.json"
+stop_gateway
+
+# =====================================================================
+# Health, info, and shutdown (#6), against the sample configuration.
+# =====================================================================
+start_gateway "$root/config" "$root/apim-local.yaml"
+
+check "health answers" bash -c "curl -fsS '$base/_local/health' | jq -e '.status == \"ok\"'"
 curl -fsS "$base/_local/api/info" > "$test_dir/info.json"
 check "info has the contract version" jq -e '.name == "apim-local" and .apiVersion == 1 and (.version | type == "string")' "$test_dir/info.json"
 check "info has this process ID" jq -e --argjson pid "$pid" '.processId == $pid' "$test_dir/info.json"
@@ -61,7 +119,10 @@ check "info has the paths" jq -e --arg root "$root" --arg gen "$test_dir/generat
   '.paths.artifacts == ($root + "/config") and .paths.localSettings == ($root + "/apim-local.yaml") and .paths.overrides == null and .paths.generated == $gen' "$test_dir/info.json"
 check "info has the expression and start details" jq -e '.debugExpressions == true and (.startedAt | type == "string")' "$test_dir/info.json"
 
-# ---- Shutdown (#6): the response comes back, then the process exits within 5 seconds.
+curl -fsS "$base/_local/api/config" > "$test_dir/config.json"
+check "the sample config has no error diagnostics" jq -e '[.diagnostics[] | select(.severity == "error")] == []' "$test_dir/config.json"
+
+# Shutdown: the response comes back, then the process exits within 5 seconds.
 check "shutdown is accepted" bash -c "[[ \$(curl -s -o /dev/null -w '%{http_code}' -X POST '$base/_local/api/shutdown') == 202 ]]"
 for _ in {1..50}; do
   if ! kill -0 "$pid" 2>/dev/null; then break; fi
