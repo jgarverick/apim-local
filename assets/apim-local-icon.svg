@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- apim-local: the control surface's chevron, drawn as a gateway arch with a request passing through. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9A2A9B"/>
+      <stop offset="1" stop-color="#5C0F5D"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="104" fill="url(#bg)"/>
+  <!-- Request path -->
+  <path d="M84 318 H428" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="16" stroke-linecap="round"/>
+  <!-- Gateway arch -->
+  <path d="M136 372 L256 146 L376 372" fill="none" stroke="#FFFFFF" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- The request, inside the gateway -->
+  <circle cx="256" cy="318" r="32" fill="#F7D9F8"/>
+</svg>
