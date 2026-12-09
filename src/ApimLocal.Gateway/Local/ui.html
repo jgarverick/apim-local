@@ -403,8 +403,14 @@ const S = {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// In an editor webview, the page gets a UI session in its address instead of the key's cookie, which
+// browsers don't set in an embedded frame. Send it on the page's own management requests.
+const SESSION = new URLSearchParams(location.search).get("session");
+const lfetch = (path, opts = {}) => SESSION
+  ? fetch(path, { ...opts, headers: { ...(opts.headers || {}), "X-ApimLocal-Session": SESSION } })
+  : fetch(path, opts);
 const api = async (path, opts = {}) => {
-  const r = await fetch(path, opts);
+  const r = await lfetch(path, opts);
   if (!r.ok && r.status !== 404) throw new Error(`${r.status} ${r.statusText}`);
   return r.status === 204 ? null : r.json();
 };
@@ -913,7 +919,7 @@ $("#cForm").addEventListener("submit", async e => {
       const body = { sub: $("#tSub").value || "dev-user", ttl: Number($("#tTtl").value || 3600), claims };
       if ($("#tAud").value) body.aud = $("#tAud").value;
       if ($("#tIss").value) body.iss = $("#tIss").value;
-      const t = await fetch("/_local/token", { method: "POST", body: JSON.stringify(body) });
+      const t = await lfetch("/_local/token", { method: "POST", body: JSON.stringify(body) });
       const tj = await t.json();
       if (!t.ok) { toast(tj.message || "Couldn't mint a token.", "err"); return; }
       headers.set("Authorization", "Bearer " + tj.access_token);
@@ -1005,7 +1011,7 @@ async function renderControls() {
   const qt = $("#qtMint");
   if (qt) qt.onclick = async () => {
     const roles = $("#qtRoles").value.split(",").map(s => s.trim()).filter(Boolean);
-    const r = await fetch("/_local/token", { method: "POST", body: JSON.stringify({ sub: $("#qtSub").value || "dev-user", claims: roles.length ? { roles } : {} }) });
+    const r = await lfetch("/_local/token", { method: "POST", body: JSON.stringify({ sub: $("#qtSub").value || "dev-user", claims: roles.length ? { roles } : {} }) });
     const j = await r.json();
     if (r.ok) copy(j.access_token); else toast(j.message, "err");
   };
@@ -1013,7 +1019,7 @@ async function renderControls() {
 
 // ======================================================================== live feed
 function connect() {
-  const es = new EventSource("/_local/api/events");
+  const es = new EventSource("/_local/api/events" + (SESSION ? "?session=" + encodeURIComponent(SESSION) : ""));
   es.onopen = () => { $("#liveDot").className = "dot live"; $("#liveText").textContent = "Live"; };
   es.onerror = () => { $("#liveDot").className = "dot down"; $("#liveText").textContent = "Reconnecting"; };
   es.addEventListener("request", e => {

@@ -60,6 +60,17 @@ public static class ManagementEndpoints
             });
         });
 
+        // A session for an embedded control surface, so the key itself never reaches page script.
+        app.MapPost("/_local/api/ui-session", (UiSessions sessions) =>
+        {
+            var session = sessions.Create();
+            return Json(new JObject
+            {
+                ["session"] = session,
+                ["path"] = "/_local/ui?" + UiSessions.QueryName + "=" + session,
+            });
+        });
+
         // Every compiled expression, with its policy location and its generated method, for breakpoints and navigation.
         app.MapGet("/_local/api/expressions", (ConfigStore store) =>
         {
