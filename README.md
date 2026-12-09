@@ -90,6 +90,20 @@ reads local settings from `apim-local.yaml` in the repository root.
     ./scripts/smoke.sh
     ```
 
+    To test user and group mapping in an isolated gateway, run
+    `bash scripts/test-identity.sh`. To test token exchange and value caching, run
+    `bash scripts/test-oauth.sh`. Both require `jq`.
+
+## Continuous integration
+
+GitHub Actions builds the .NET 10 solution and runs the identity, OAuth, and sample smoke
+tests on pushes and pull requests. The pull-request review agent uses
+[GitHub Agentic Workflows](https://github.github.com/gh-aw/) and posts non-blocking review
+feedback. Configure `COPILOT_GITHUB_TOKEN` as a repository Actions secret with access to
+Copilot before enabling the agent. By default, the agent runs only for pull requests from
+the same repository. After editing its Markdown source, run `gh aw compile pr-review` and
+commit the regenerated lock file.
+
 ## What the gateway reads
 
 The gateway reads the folder layout that the APIOps extractor writes:
@@ -105,6 +119,8 @@ artifacts/
 │   ├── productInformation.json
 │   ├── policy.xml                              Product-scope policy
 │   └── apis/<api-name>/                        APIs in the product (apis.json in older extracts)
+├── groups/<name>/groupInformation.json
+├── users/<name>/userInformation.json
 ├── subscriptions/<name>/subscriptionInformation.json
 └── apis/<name>[;rev=N]/
     ├── apiInformation.json
@@ -125,6 +141,7 @@ Other folders, such as loggers, diagnostics, tags, and gateways, are ignored.
 | Version sets | `Segment` adds the version to the path. `Header` and `Query` select the API by the version header or query parameter. |
 | Products | Product policies apply between global and API scope, but only when the caller's subscription belongs to that product. |
 | Subscriptions | Scopes come from the extract. Keys come from `apim-local.yaml`, because extracts don't include them. |
+| Users and groups | User profiles and groups can be read from artifacts or defined locally. A subscription's owner is available as `context.User`, including explicitly configured group memberships and identities. |
 | Named values | Policies refer to named values by display name, like APIM. Secret and Key Vault values come from `apim-local.yaml`. |
 | Backends | `set-backend-service backend-id` uses the backend URL, and adds any credential headers and query parameters it defines. |
 
@@ -150,10 +167,28 @@ services. Every section is optional:
 subscriptions:
   - name: starter-subscription
     key: starter-key
+    ownerId: local-alice
   - name: local-dev
     key: local-dev-key
     secondaryKey: local-dev-key-2
     scope: all
+
+# Group names match artifact folder names. Local entries can add or override groups.
+groups:
+  - name: partners
+    displayName: Partners
+
+# Local users can supplement user artifacts. Groups and identities replace the corresponding
+# extracted lists when supplied; they are not inferred from bearer tokens.
+users:
+  - name: local-alice
+    email: alice@example.test
+    firstName: Alice
+    lastName: Example
+    groups: [partners]
+    identities:
+      - provider: local
+        id: alice
 
 # Values for secret and Key Vault named values, or local replacements for any named value.
 namedValues:
@@ -174,10 +209,52 @@ disabledPolicies:
   - authentication-managed-identity
 ```
 
+### Local OAuth emulator
+
+The emulator is **disabled by default**. To enable it, configure local clients in
+`apim-local.yaml` and provide `jwt-signing-key` as a base64-encoded key of at least 32 bytes:
+
+```yaml
+oauthEmulator:
+  clients:
+    - clientId: local-client
+      clientSecret: "{#LOCAL_OAUTH_CLIENT_SECRET#}"
+      audiences: [api://backend]
+      scopes: [read]
+```
+
+Set `LOCAL_OAUTH_CLIENT_SECRET` in the gateway's environment. Keep real credentials out of
+source control. `audiences` is required; `scopes` is optional and is an allowlist.
+The emulator only allows explicitly configured audiences and scopes.
+
+`POST /_local/oauth/token` accepts URL-encoded OAuth requests with either HTTP Basic or form
+client credentials. It supports `grant_type=client_credentials` and RFC 8693
+`urn:ietf:params:oauth:grant-type:token-exchange`. Both require a permitted `audience`.
+For exchange, provide `subject_token` and `subject_token_type` (`access_token` or `jwt` URN).
+Only HS256 subject tokens matching the local `jwt-signing-key`, `jwt-issuer`, and
+`jwt-audience` are accepted. The issuer and subject audience use the same defaults as
+`/_local/token` if not specified. The issued token contains the subject, requested audience
+and allowed scopes; other subject claims are not copied. Tokens last at most five minutes,
+and exchanged tokens never outlive their subject token.
+
+This is a development simulator, **not an authorization server for real users or production**.
+The existing token minter can issue arbitrary local subjects and claims; the emulator checks
+the configured client's scope allowlist, not the subject's authorization. It doesn't support
+discovery, refresh tokens, actor tokens, delegation, resource indicators, or external issuers.
+See `scripts/test-oauth.sh` for runnable policies using both grants.
+
 > [!CAUTION]
 > Keep `apim-local.yaml` out of source control if it holds real secrets. For shared defaults,
 > commit a copy without secrets and supply the rest with a publisher override file and
 > environment variables.
+
+The `ownerId` on a local subscription overrides its extracted `ownerId`; either a user name
+or an ARM user resource ID is accepted. If the owner is missing or cannot be found,
+`context.User` is null (and an unresolved owner produces a warning). Memberships are
+explicit: built-in groups are not assigned automatically, and unknown groups fail the reload.
+User identities are descriptive metadata, not authentication providers. Neither these mappings
+nor group membership enforce product access, authenticate a caller, or link JWT subjects to users.
+The existing token endpoint remains a development token minter, not an identity provider.
 
 ## Control surface
 
@@ -196,9 +273,9 @@ Run-time changes from **Controls** last until the gateway restarts. To turn a po
 permanently, add it to `disabledPolicies` in `apim-local.yaml`.
 
 > [!NOTE]
-> The control surface shows subscription keys, tokens, and named values, including secrets from
-> `apim-local.yaml`. It's meant for local development only, so don't expose the gateway's port
-> beyond your machine.
+> The control surface and local API expose subscription keys, tokens, user information, and
+> named values, including secrets from `apim-local.yaml`. They're meant for local development
+> only, so don't expose the gateway's port beyond your machine.
 
 ## How it works
 
@@ -287,6 +364,8 @@ the code that's actually running.
 | `set-backend-service` | `base-url`, or `backend-id` with backend credentials. |
 | `choose`, `return-response`, `mock-response` | `mock-response` returns examples from the OpenAPI specification. `return-response` doesn't support `response-variable-name`. |
 | `forward-request` | Through YARP, with `timeout`. |
+| `send-request` | `new`/`copy`, URL, method, headers, body, timeout, response variable, and `ignore-error`. Client certificate, managed identity, proxy, and body templates aren't supported; redirects and cookies are disabled. HTTP certificates are validated. |
+| `cache-lookup-value`, `cache-store-value`, `cache-remove-value` | Process-local value cache, up to 1,024 entries. `internal` and `prefer-external` use local memory; `external` is rejected. Stores are immediately visible locally, unlike APIM's asynchronous stores. |
 | `validate-jwt` | Symmetric keys, RSA `n`/`e` keys, `openid-config`, audiences, issuers, and required claims. Encrypted tokens and `certificate-id` aren't supported. |
 | `check-header`, `ip-filter` | All attributes. |
 | `rate-limit`, `rate-limit-by-key` | In-memory fixed windows, including `increment-condition` and the header and variable attributes. |
@@ -294,15 +373,23 @@ the code that's actually running.
 | `trace` | Writes to the console log. |
 | `include-fragment` | Inlined at load time. |
 
-These policies load but are skipped, with a warning at load time: the `cache-*` policies,
+These policies load but are skipped, with a warning at load time: response `cache-lookup` and `cache-store`,
 `log-to-eventhub`, `emit-metric`, the `llm-*` and `azure-openai-*` policies,
 `authentication-managed-identity`, `limit-concurrency`, and `proxy`. Any other unknown policy is
 also skipped with a warning, so existing artifacts still load.
 
+Value-cache entries expire according to the policy's `duration`; they are not automatically
+bounded by token expiry. When caching tokens, include the client, issuer, audience, scopes and
+subject (or a hash of the subject token) in the cache key, and set the duration shorter than
+the token's `expires_in` and any subject-token lifetime. Otherwise one caller could receive
+another caller's token or an expired token. The cache is per process, not distributed, and
+successful configuration reloads start a fresh cache namespace; failed reloads preserve it.
+Cached values are held in memory and aren't exposed by a cache-inspection endpoint.
+
 ## Policy expressions
 
 Expressions see a `context` object with the same shape as APIM's, including `Request`,
-`Response`, `Variables`, `Api`, `Operation`, `Product`, `Subscription`, `LastError`,
+`Response`, `Variables`, `Api`, `Operation`, `Product`, `Subscription`, `User`, `LastError`,
 `RequestId`, and `Elapsed`. These helpers work as they do in APIM:
 
 -   `Headers.GetValueOrDefault(name, default)` returns comma-joined values.
@@ -325,10 +412,11 @@ as they are.
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /_local/ui` | The control surface. |
-| `GET /_local/status` | Sources, routes, products, subscriptions, warnings, and load errors. Same as `/_local/api/config`. |
+| `GET /_local/status` | Sources, routes, products, subscriptions, users, groups, warnings, and load errors. Same as `/_local/api/config`. |
 | `POST /_local/reload` | Reloads on demand. |
 | `GET /_local/token` | Mints an HS256 token signed with the `jwt-signing-key` named value. Query parameters: `sub`, `aud`, `iss`, `roles`, `scp`, and `ttl` (a negative value mints an expired token). |
 | `POST /_local/token` | Same, with a JSON body: `{ "sub", "aud", "iss", "ttl", "claims": { ... } }`. |
+| `POST /_local/oauth/token` | Opt-in OAuth emulator for client credentials and local JWT token exchange. |
 | `ANY /_local/echo/{path}` | Echo backend that returns the method, path, query, headers, and body it received. |
 | `GET /_local/api/requests` | Recent request summaries, newest first. `GET /_local/api/requests/{id}` returns one with its trace and stage snapshots; `DELETE` clears the log. |
 | `GET /_local/api/events` | Server-Sent Events: `request` for each completed request, `config` after each reload, and `cleared`. |
@@ -385,8 +473,9 @@ message, and status code. The pipeline sets `context.LastError` and runs `on-err
 
 ## Known differences from APIM
 
--   Users and groups aren't modeled, so `context.User` is `null`.
--   `send-request`, `send-one-way-request`, `retry`, `wait`, `validate-content`, and the
+-   User/group membership is configured explicitly; the gateway doesn't emulate the developer
+    portal or group-based product access. Its OAuth emulator supports only the local flows above.
+-   `send-one-way-request`, `retry`, `wait`, `validate-content`, and the
     `authentication-*` policies aren't implemented yet.
 -   Operations for SOAP and WADL APIs aren't read; every request uses the API-level policy.
 -   Rate-limit counters are per process and reset when the gateway restarts.
@@ -394,6 +483,6 @@ message, and status code. The pipeline sets `context.LastError` and runs `on-err
 
 ## Ideas for next steps
 
--   Add `send-request` and `retry`, which cover most remaining real-world policies.
+-   Add `retry` for policies that need transient-failure handling.
 -   Add a test harness on `WebApplicationFactory<Program>` that runs policies in unit tests.
 -   Read SOAP operations from WSDL so SOAP APIs get operation-level policies.

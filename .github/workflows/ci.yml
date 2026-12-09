@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build ApimLocal.sln --configuration Release
+      - name: Test identity mapping
+        run: bash scripts/test-identity.sh
+      - name: Test OAuth and caching
+        run: bash scripts/test-oauth.sh
+      - name: Smoke test sample configuration
+        shell: bash
+        run: |
+          dotnet src/ApimLocal.Gateway/bin/Release/net10.0/ApimLocal.Gateway.dll \
+            --urls http://127.0.0.1:8080 \
+            --Gateway:ConfigPath="$PWD/config" \
+            --Gateway:LocalSettingsPath="$PWD/apim-local.yaml" > gateway.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..100}; do
+            if curl -fsS http://127.0.0.1:8080/_local/status > /dev/null 2>&1; then
+              bash scripts/smoke.sh http://127.0.0.1:8080
+              exit $?
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 0.1
+          done
+          cat gateway.log
+          exit 1

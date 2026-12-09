@@ -14,7 +14,7 @@ public sealed class GatewayContext
 {
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
 
-    internal GatewayContext(HttpContext httpContext, GatewayRequest request, ApiDefinition api, OperationDefinition operation)
+    internal GatewayContext(HttpContext httpContext, GatewayRequest request, ApiDefinition api, OperationDefinition operation, GatewaySnapshot snapshot)
     {
         HttpContext = httpContext;
         Request = request;
@@ -22,6 +22,7 @@ public sealed class GatewayContext
         Operation = new OperationInfo(operation);
         ApiDefinition = api;
         OperationDefinition = operation;
+        Snapshot = snapshot;
         BackendBaseUrl = api.ServiceUrl ?? string.Empty;
     }
 
@@ -34,7 +35,7 @@ public sealed class GatewayContext
     public ApiInfo Api { get; }
     public OperationInfo Operation { get; }
     public SubscriptionInfo? Subscription { get; internal set; }
-    public UserInfo? User => null;
+    public UserInfo? User { get; internal set; }
     public ProductInfo? Product { get; internal set; }
     public DeploymentInfo Deployment { get; } = new();
     public LastErrorInfo? LastError { get; internal set; }
@@ -44,6 +45,7 @@ public sealed class GatewayContext
     internal HttpContext HttpContext { get; }
     internal ApiDefinition ApiDefinition { get; }
     internal OperationDefinition OperationDefinition { get; }
+    internal GatewaySnapshot Snapshot { get; }
     internal string BackendBaseUrl { get; set; }
     internal string BackendRelativePath { get; set; } = "/";
     internal BackendDefinition? SelectedBackend { get; set; }
@@ -144,7 +146,15 @@ public sealed class GatewayRequest
 }
 
 /// <summary>Mirrors APIM <c>IResponse</c>.</summary>
-public sealed class GatewayResponse
+public interface IResponse
+{
+    int StatusCode { get; }
+    string? StatusReason { get; }
+    HeaderCollection Headers { get; }
+    MessageBody Body { get; }
+}
+
+public sealed class GatewayResponse : IResponse
 {
     public int StatusCode { get; internal set; } = 200;
     public string? StatusReason { get; internal set; }
@@ -213,7 +223,14 @@ public sealed class UserInfo
     public string Email { get; init; } = string.Empty;
     public string FirstName { get; init; } = string.Empty;
     public string LastName { get; init; } = string.Empty;
+    public string? Note { get; init; }
+    public DateTime RegistrationDate { get; init; }
+    public IReadOnlyList<GroupInfo> Groups { get; init; } = Array.Empty<GroupInfo>();
+    public IReadOnlyList<UserIdentityInfo> Identities { get; init; } = Array.Empty<UserIdentityInfo>();
 }
+
+public sealed record GroupInfo(string Id, string Name);
+public sealed record UserIdentityInfo(string Id, string Provider);
 
 public sealed class ProductInfo
 {

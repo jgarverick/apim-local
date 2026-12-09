@@ -73,7 +73,7 @@ public sealed class GatewayPipeline
             return;
         }
 
-        var context = await CreateContextAsync(http, method, path, match);
+        var context = await CreateContextAsync(http, method, path, match, snapshot);
         context.Record = record;
         record.ApiId = match.Api.Id;
         record.OperationId = match.Operation.Id;
@@ -167,7 +167,7 @@ public sealed class GatewayPipeline
         _log.Add(record);
     }
 
-    private static async Task<GatewayContext> CreateContextAsync(HttpContext http, string method, string path, RouteMatch match)
+    private static async Task<GatewayContext> CreateContextAsync(HttpContext http, string method, string path, RouteMatch match, GatewaySnapshot snapshot)
     {
         using var buffer = new MemoryStream();
         await http.Request.Body.CopyToAsync(buffer, http.RequestAborted);
@@ -179,7 +179,7 @@ public sealed class GatewayPipeline
             http.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1", new ParameterCollection(match.Parameters));
 
         var prefix = match.Api.RoutePrefix;
-        return new GatewayContext(http, request, match.Api, match.Operation)
+        return new GatewayContext(http, request, match.Api, match.Operation, snapshot)
         {
             BackendRelativePath = path.Length > prefix.Length ? path[prefix.Length..] : "/",
         };
@@ -218,6 +218,21 @@ public sealed class GatewayPipeline
                     PrimaryKey = subscription.Key,
                     SecondaryKey = subscription.SecondaryKey,
                 };
+                if (subscription.OwnerId is { } ownerId && snapshot.Users.TryGetValue(ownerId, out var user))
+                {
+                    context.User = new UserInfo
+                    {
+                        Id = user.Id,
+                        Email = user.Email ?? string.Empty,
+                        FirstName = user.FirstName ?? string.Empty,
+                        LastName = user.LastName ?? string.Empty,
+                        Note = user.Note,
+                        RegistrationDate = user.RegistrationDate ?? default,
+                        Groups = user.GroupIds.Select(id => snapshot.Groups[id])
+                            .Select(g => new GroupInfo(g.Id, g.DisplayName ?? g.Id)).ToArray(),
+                        Identities = user.Identities.Select(i => new UserIdentityInfo(i.Id, i.Provider)).ToArray(),
+                    };
+                }
                 if (product is not null) context.Product = new ProductInfo { Id = product.Id, Name = product.DisplayName ?? product.Id };
                 break;
             }

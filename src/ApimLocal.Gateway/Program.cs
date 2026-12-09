@@ -20,6 +20,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<ConfigStore>());
 builder.Services.AddSingleton<BackendForwarder>();
 builder.Services.AddSingleton<RateLimitStore>();
 builder.Services.AddSingleton<OpenIdConfigurationCache>();
+builder.Services.AddSingleton<ValueCache>();
+builder.Services.AddSingleton<PolicyHttpClient>();
 builder.Services.AddSingleton<PolicyRuntime>();
 builder.Services.AddSingleton<GatewayPipeline>();
 

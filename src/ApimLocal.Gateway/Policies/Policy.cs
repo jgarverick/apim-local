@@ -42,18 +42,23 @@ public sealed class PolicyRuntime
 {
     private readonly RuntimeToggles _toggles;
 
-    public PolicyRuntime(BackendForwarder forwarder, RateLimitStore rateLimits, OpenIdConfigurationCache openId, RuntimeToggles toggles, ILogger<PolicyRuntime> logger)
+    public PolicyRuntime(BackendForwarder forwarder, RateLimitStore rateLimits, OpenIdConfigurationCache openId,
+        ValueCache valueCache, PolicyHttpClient httpClient, RuntimeToggles toggles, ILogger<PolicyRuntime> logger)
     {
         _toggles = toggles;
         Forwarder = forwarder;
         RateLimits = rateLimits;
         OpenId = openId;
+        ValueCache = valueCache;
+        HttpClient = httpClient;
         Logger = logger;
     }
 
     public BackendForwarder Forwarder { get; }
     public RateLimitStore RateLimits { get; }
     public OpenIdConfigurationCache OpenId { get; }
+    public ValueCache ValueCache { get; }
+    public PolicyHttpClient HttpClient { get; }
     public ILogger Logger { get; }
 
     public async Task RunAsync(IReadOnlyList<Policy> policies, GatewayContext context)
@@ -187,7 +192,7 @@ public static class PolicyFactory
     /// <summary>Policies that parse but do nothing locally, because they depend on Azure-only infrastructure.</summary>
     private static readonly HashSet<string> NoOpPolicies = new(StringComparer.Ordinal)
     {
-        "cache-lookup", "cache-store", "cache-lookup-value", "cache-store-value", "cache-remove-value",
+        "cache-lookup", "cache-store",
         "log-to-eventhub", "emit-metric", "azure-openai-emit-token-metric", "llm-emit-token-metric",
         "azure-openai-token-limit", "llm-token-limit", "azure-openai-semantic-cache-lookup",
         "azure-openai-semantic-cache-store", "llm-semantic-cache-lookup", "llm-semantic-cache-store",
@@ -227,12 +232,18 @@ public static class PolicyFactory
                 "rate-limit-by-key" => new RateLimitPolicy(element, pc, byKey: true),
                 "cors" => new CorsPolicy(element, pc),
                 "ip-filter" => new IpFilterPolicy(element, pc),
+                "send-request" => new SendRequestPolicy(element, pc),
+                "cache-lookup-value" => new CacheLookupValuePolicy(element, pc),
+                "cache-store-value" => new CacheStoreValuePolicy(element, pc),
+                "cache-remove-value" => new CacheRemoveValuePolicy(element, pc),
                 var name when NoOpPolicies.Contains(name) => new NoOpPolicy(element, pc, "isn't emulated locally and is skipped.", "Not emulated locally."),
                 _ => new NoOpPolicy(element, pc, "isn't supported yet and is skipped.", "Not supported yet."),
             };
         }
         catch (PolicyParseException ex)
         {
+            if (element.Name.LocalName is "send-request" or "cache-lookup-value" or "cache-store-value" or "cache-remove-value")
+                throw new ConfigLoadException(new[] { $"{pc.DefaultSource}: {ex.Message}" });
             pc.Warn(element, ex.Message + " The policy is skipped.");
             return new NoOpPolicy(element, pc, null, ex.Message);
         }

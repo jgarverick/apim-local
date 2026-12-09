@@ -131,6 +131,7 @@ public static class LocalEndpoints
             var text = await new StreamReader(request.Body).ReadToEndAsync();
             return MintToken(store, string.IsNullOrWhiteSpace(text) ? new JObject() : JObject.Parse(text));
         });
+        app.MapPost("/_local/oauth/token", OAuthEmulator.ExchangeAsync);
 
         if (!options.EnableEchoBackend) return;
 
@@ -213,8 +214,23 @@ public static class LocalEndpoints
                 ["displayName"] = s.DisplayName,
                 ["scope"] = s.Scope,
                 ["state"] = s.State,
+                ["ownerId"] = s.OwnerId,
                 ["key"] = s.Key,
                 ["secondaryKey"] = s.SecondaryKey,
+            })),
+            ["groups"] = new JArray(snapshot.Groups.Values.Select(g => new JObject
+            {
+                ["id"] = g.Id,
+                ["name"] = g.DisplayName ?? g.Id,
+            })),
+            ["users"] = new JArray(snapshot.Users.Values.Select(u => new JObject
+            {
+                ["id"] = u.Id,
+                ["email"] = u.Email,
+                ["firstName"] = u.FirstName,
+                ["lastName"] = u.LastName,
+                ["groups"] = new JArray(u.GroupIds),
+                ["identities"] = new JArray(u.Identities.Select(i => new JObject { ["id"] = i.Id, ["provider"] = i.Provider })),
             })),
             ["backends"] = new JObject(snapshot.Backends.Select(b => new JProperty(b.Key, b.Value.Url))),
             ["namedValues"] = new JArray(snapshot.NamedValues.Keys.Order()),

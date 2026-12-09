@@ -1,0 +1,12 @@
+{
+  "id": "/subscriptions/af4cd600-9507-49e3-8383-fb8b6d25dd61/resourceGroups/rg-ll-gw-mock-0i2tu/providers/Microsoft.ApiManagement/service/llgwmock0i2tuapim/groups/administrators",
+  "type": "Microsoft.ApiManagement/service/groups",
+  "name": "administrators",
+  "properties": {
+    "displayName": "Administrators",
+    "description": "Administrators is a built-in group containing the admin email account provided at the time of service creation. Its membership is managed by the system.",
+    "builtIn": true,
+    "type": "system",
+    "externalId": null
+  }
+}

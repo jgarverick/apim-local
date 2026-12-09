@@ -11,7 +11,7 @@ subscriptions:
     secondaryKey: local-dev-key-2
     scope: all
 
-# Values for secret and Key Vault named values, or local replacements for any named value.
+# Values for secret and Key Vault named values, or local replacements for any named value. Update this with your own value!
 namedValues:
   jwt-signing-key: GwjsKV9+TB271zI07FlRSsa1AlGkTR77hHHmUWzn7DU=
 
