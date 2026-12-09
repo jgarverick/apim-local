@@ -12,4 +12,4 @@
 *.dll binary
 *.pdb binary
 
-.github/workflows/*.lock.yml linguist-generated=true merge=ours
+.github/workflows/*.lock.yml linguist-generated=true
