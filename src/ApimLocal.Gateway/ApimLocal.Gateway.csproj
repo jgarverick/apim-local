@@ -21,6 +21,7 @@
     <RepositoryUrl>https://github.com/jgarverick/apim-local</RepositoryUrl>
     <PackageProjectUrl>https://github.com/jgarverick/apim-local</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>
