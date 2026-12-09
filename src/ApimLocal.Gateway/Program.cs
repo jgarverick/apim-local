@@ -27,6 +27,7 @@ builder.Services.AddSingleton<GatewayPipeline>();
 
 var app = builder.Build();
 
+app.MapManagementEndpoints();
 app.MapLocalEndpoints();
 
 // Everything that isn't a /_local endpoint goes through the APIM pipeline.

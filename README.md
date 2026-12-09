@@ -444,6 +444,9 @@ as they are.
 
 | Endpoint | Purpose |
 | --- | --- |
+| `GET /_local/health` | Liveness check. Never requires a management key. |
+| `GET /_local/api/info` | The gateway's identity for tools: version, management `apiVersion`, process ID, runtime, OS, architecture, whether it's in a container, listening URLs, and its artifacts, settings, overrides, and generated paths. |
+| `POST /_local/api/shutdown` | Stops the gateway cleanly, after in-flight requests finish. Returns `202`. |
 | `GET /_local/ui` | The control surface. |
 | `GET /_local/status` | Sources, routes, products, subscriptions, users, groups, warnings, and load errors. Same as `/_local/api/config`. |
 | `POST /_local/reload` | Reloads on demand. |
