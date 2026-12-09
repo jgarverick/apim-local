@@ -149,4 +149,34 @@ check "the process exits within 5 seconds" bash -c "! kill -0 $pid 2>/dev/null"
 wait "$pid" 2>/dev/null || true
 pid=""
 
+# =====================================================================
+# Ready line, management key, and short options (#9), started the way tools start it.
+# =====================================================================
+Gateway__ManagementKey=test-key dotnet "$root/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll" \
+  --port 0 --artifacts "$root/config" --settings "$root/apim-local.yaml" --generated "$test_dir/generated-key" \
+  > "$test_dir/key.log" 2>&1 &
+pid=$!
+ready=""
+for _ in {1..150}; do
+  ready="$(grep -m1 '^APIM-LOCAL-READY ' "$test_dir/key.log" || true)"
+  if [[ -n "$ready" ]] || ! kill -0 "$pid" 2>/dev/null; then break; fi
+  sleep 0.1
+done
+echo "${ready#APIM-LOCAL-READY }" > "$test_dir/ready.json"
+check "the ready line reports the chosen port" jq -e --argjson pid "$pid" \
+  '(.url | test("^http://127\\.0\\.0\\.1:[0-9]+$")) and (.url | endswith(":0") | not) and .pid == $pid and .apiVersion == 1 and .configLoaded == true' "$test_dir/ready.json"
+url="$(jq -r .url "$test_dir/ready.json")"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+check "health doesn't need the key" test "$(code "$url/_local/health")" = 200
+check "the API needs the key" test "$(code "$url/_local/api/info")" = 401
+check "a wrong key is refused" test "$(code -H 'X-ApimLocal-Key: wrong' "$url/_local/api/info")" = 401
+check "the right key is accepted" test "$(code -H 'X-ApimLocal-Key: test-key' "$url/_local/api/info")" = 200
+check "short options set the paths" bash -c "curl -fsS -H 'X-ApimLocal-Key: test-key' '$url/_local/api/info' | jq -e --arg root '$root' --arg gen '$test_dir/generated-key' '.paths.artifacts == (\$root + \"/config\") and .paths.localSettings == (\$root + \"/apim-local.yaml\") and .paths.generated == \$gen'"
+check "the echo backend stays open" test "$(code "$url/_local/echo/x")" = 200
+check "the control surface needs the key" test "$(code "$url/_local/ui")" = 401
+curl -s -D "$test_dir/ui-headers.txt" -o /dev/null "$url/_local/ui?key=test-key"
+check "opening the control surface with the key sets an HttpOnly cookie" bash -c "grep -qi '^set-cookie: apim-local-key=test-key;.*httponly' '$test_dir/ui-headers.txt' && grep -qi '^location: /_local/ui' '$test_dir/ui-headers.txt'"
+check "the cookie authenticates the page's requests" test "$(code -b 'apim-local-key=test-key' "$url/_local/api/config")" = 200
+stop_gateway
+
 echo "Management API checks passed."
