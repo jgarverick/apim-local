@@ -137,7 +137,9 @@ public sealed class ConfigLoader
         foreach (var dupe in apis.GroupBy(a => (a.RoutePrefix.ToLowerInvariant(), a.VersioningScheme, (a.Version ?? string.Empty).ToLowerInvariant())).Where(g => g.Count() > 1))
             errors.Add($"APIs {string.Join(", ", dupe.Select(a => a.Id))} share the route '{dupe.Key.Item1}'.");
 
-        errors.AddRange(ExpressionCompiler.CompileAll(expressions));
+        // Compile errors are reported even when other errors exist, but code is only loaded for a clean configuration.
+        var build = _compiler.Build(expressions, emit: errors.Count == 0);
+        errors.AddRange(build.Errors);
         if (errors.Count > 0) throw new ConfigLoadException(errors);
 
         return new GatewaySnapshot
@@ -153,7 +155,9 @@ public sealed class ConfigLoader
             EffectivePolicies = effective,
             PolicyNames = seen.Order().ToList(),
             DisabledPolicies = disabled.Order().ToList(),
-            ExpressionCount = expressions.Select(e => e.Code).Distinct().Count(),
+            ExpressionCount = build.Assembly?.MethodCount ?? 0,
+            Expressions = build.Assembly,
+            ExpressionsReused = build.Reused,
         };
     }
 

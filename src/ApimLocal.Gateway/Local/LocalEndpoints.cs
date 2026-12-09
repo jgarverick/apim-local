@@ -173,6 +173,9 @@ public static class LocalEndpoints
             ["errors"] = new JArray(store.LoadErrors),
             ["warnings"] = new JArray(snapshot.Warnings),
             ["expressions"] = snapshot.ExpressionCount,
+            ["generatedPath"] = snapshot.Expressions?.Root,
+            ["expressionGeneration"] = snapshot.Expressions?.Generation,
+            ["loadedExpressionAssemblies"] = System.Runtime.Loader.AssemblyLoadContext.All.Count(c => c.Name?.StartsWith("apim-local-expressions-", StringComparison.Ordinal) == true),
             ["apis"] = new JArray(snapshot.Apis.Select(a => new JObject
             {
                 ["id"] = a.Id,

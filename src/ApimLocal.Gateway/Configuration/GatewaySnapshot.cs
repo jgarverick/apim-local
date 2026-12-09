@@ -48,6 +48,12 @@ public sealed class GatewaySnapshot
     public DateTime LoadedAt { get; init; } = DateTime.UtcNow;
     public int ExpressionCount { get; init; }
 
+    /// <summary>The compiled expressions for this snapshot. Unloaded when a newer snapshot replaces it.</summary>
+    public ApimLocal.Expressions.ExpressionAssembly? Expressions { get; init; }
+
+    /// <summary>True when the expressions hadn't changed and the previous assembly was reused.</summary>
+    public bool ExpressionsReused { get; init; }
+
     /// <summary>
     /// Finds the API by longest route prefix (which includes version segments and <c>;rev=N</c>),
     /// picks the header- or query-versioned API that matches the request, then finds the most specific

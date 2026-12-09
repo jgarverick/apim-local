@@ -216,9 +216,10 @@ client ─► route match ─► subscription check ─► inbound ─► backen
 -   **Policy merging.** At load time, each operation's policy is merged with its API, product,
     and global policies by replacing `<base />`. A scope with no policy file inherits its parent
     unchanged. Fragments and `{{named values}}` are inlined first.
--   **Expressions.** Every `@(...)` and `@{...}` value is compiled once with Roslyn scripting, at
-    load time. A typo fails the reload with the file, line, and compiler error instead of failing
-    a request.
+-   **Expressions.** At load time, every `@(...)` and `@{...}` value becomes a static method in a
+    generated C# file, and all of them compile into one assembly with Roslyn. A typo fails the
+    reload with the policy file, line, and compiler error instead of failing a request. For
+    details, see [Debug policy expressions](#debug-policy-expressions).
 -   **Forwarding.** `forward-request` calls YARP's `IHttpForwarder`. A custom `HttpTransformer`
     builds the outgoing request from the policy context and captures the backend response back
     into it, so outbound policies can change the response before anything reaches the client.
@@ -227,6 +228,53 @@ client ─► route match ─► subscription check ─► inbound ─► backen
 -   **Hot reload.** Saving any artifact, the override file, or `apim-local.yaml` recompiles and
     swaps the configuration. If the new configuration has errors, the gateway logs them and keeps
     serving the previous one.
+
+## Debug policy expressions
+
+The gateway turns each policy file's expressions into a C# source file under
+`.apim-local/generated`, next to your artifacts folder. Each expression becomes one static method,
+named after its line and policy, with a comment that points back to the policy:
+
+```csharp
+// apis/shop/operations/get-order/policy.xml:9 > inbound > set-variable
+public static object Line9_SetVariable(GatewayContext context)
+{
+    return context.Request.MatchedParameters["orderId"];
+}
+```
+
+The folder mirrors the artifacts layout, so `apis/shop/operations/get-order/policy.xml` becomes
+`apis/shop/operations/get-order.g.cs`. All files compile into one assembly with a portable PDB,
+and the gateway loads it into a collectible `AssemblyLoadContext`.
+
+To step through an expression:
+
+1.  Start the gateway, and attach your debugger to it. In Visual Studio, select **Debug** >
+    **Attach to Process**. In VS Code, use the **.NET: Attach** configuration from the C# extension.
+1.  Open the generated file for the policy, such as
+    `.apim-local/generated/apis/shop/operations/get-order.g.cs`, and set a breakpoint in the method.
+1.  Send a request that runs the policy. The debugger stops in the expression, with `context` and
+    your locals available. You can also put `System.Diagnostics.Debugger.Break();` in an `@{...}`
+    block.
+
+Exceptions thrown by an expression include the generated file and line in their stack trace,
+which the gateway writes to its log.
+
+### Hot reload and breakpoints
+
+Editing a policy doesn't need a restart. On reload, the gateway regenerates the sources, compiles
+them in the running process, swaps in the new assembly, and unloads the old one after in-flight
+requests finish. If the expressions didn't change, for example after an edit to
+`apim-local.yaml`, the gateway reuses the existing assembly.
+
+Only the generated files whose policies changed are rewritten, so breakpoints in other files keep
+working across reloads. If you edit the policy that holds a breakpoint, set the breakpoint again
+in the regenerated file. The PDB embeds each generation's source, so the debugger always shows
+the code that's actually running.
+
+> [!NOTE]
+> Generated files are rewritten on every reload, so edit the policy XML, not the `.g.cs` file. Add
+> `.apim-local/` to your repository's `.gitignore`.
 
 ## Supported policies
 
@@ -306,6 +354,8 @@ Set these in `appsettings.json`, as command-line arguments such as
 | `Gateway:EnableEchoBackend` | `true` | Hosts `/_local/echo`. |
 | `Gateway:AllowUntrustedBackendCertificates` | `true` | Accepts self-signed backend certificates. |
 | `Gateway:EmitTraceHeader` | `true` | Adds the `x-apim-local-trace` response header. |
+| `Gateway:DebugExpressions` | `true` | Compiles expressions without optimizations, so the debugger shows every local. Set it to `false` to measure performance closer to a release build. |
+| `Gateway:GeneratedPath` | Not set | Folder for generated expression sources. When it isn't set, the gateway uses `.apim-local/generated` next to the artifacts folder. The Docker image uses `/tmp/apim-local/generated`. |
 
 ## Add a policy
 
@@ -341,8 +391,6 @@ message, and status code. The pipeline sets `context.LastError` and runs `on-err
 -   Operations for SOAP and WADL APIs aren't read; every request uses the API-level policy.
 -   Rate-limit counters are per process and reset when the gateway restarts.
 -   Error responses follow APIM's format, but some status codes for backend failures may differ.
--   Each compiled expression is a separate in-memory assembly. Long sessions with many reloads
-    of changed expressions use more memory; restart the gateway if that matters.
 
 ## Ideas for next steps
 
