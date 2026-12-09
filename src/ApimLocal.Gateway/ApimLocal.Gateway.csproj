@@ -8,6 +8,25 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- .NET tool packaging (dotnet tool install, global, as apim-local). The release workflow sets Version from the tag. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>apim-local</ToolCommandName>
+    <PackageId>apim-local</PackageId>
+    <Authors>Josh Garverick</Authors>
+    <Description>A local Azure API Management gateway that runs policies from APIOps artifacts, with hot reload and debuggable policy expressions.</Description>
+    <PackageTags>azure;api-management;apim;apiops;gateway;yarp</PackageTags>
+    <RepositoryUrl>https://github.com/jgarverick/apim-local</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/jgarverick/apim-local</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.OpenApi.Readers" Version="1.6.31" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
