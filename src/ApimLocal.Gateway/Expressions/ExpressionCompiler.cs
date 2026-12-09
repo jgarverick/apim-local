@@ -58,6 +58,10 @@ public sealed class ExpressionCompiler
     private readonly object _lock = new();
     private ExpressionAssembly? _last;
     private int _generation;
+    private bool _cleanedBin;
+
+    /// <summary>Distinguishes this process's assembly files from a previous run's, which Windows may still have locked.</summary>
+    private static readonly string RunId = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
 
     public ExpressionCompiler(IOptions<GatewayOptions> options, ILogger<ExpressionCompiler> logger)
     {
@@ -96,8 +100,9 @@ public sealed class ExpressionCompiler
             var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
             var trees = files.Select(f => CSharpSyntaxTree.ParseText(SourceText.From(f.Text, Encoding.UTF8), parseOptions, f.FullPath)).ToList();
             var generation = Interlocked.Increment(ref _generation);
+            var assemblyName = $"ApimLocal.Expressions.p{RunId}.g{generation}";
             var compilation = CSharpCompilation.Create(
-                $"ApimLocal.Expressions.g{generation}",
+                assemblyName,
                 trees,
                 References.Value,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
@@ -116,17 +121,11 @@ public sealed class ExpressionCompiler
             if (!emitResult.Success)
                 return new ExpressionBuildResult(null, MapErrors(emitResult.Diagnostics, files, root), Reused: false);
 
-            // Kept on disk for inspection with a decompiler; the debugger uses the in-memory copy.
-            TryWrite(Path.Combine(root, "ApimLocal.Expressions.dll"), pe.ToArray());
-            TryWrite(Path.Combine(root, "ApimLocal.Expressions.pdb"), pdb.ToArray());
-
-            pe.Position = 0;
-            pdb.Position = 0;
             var context = new AssemblyLoadContext($"apim-local-expressions-g{generation}", isCollectible: true);
-            var assembly = context.LoadFromStream(pe, pdb);
+            var (assembly, dllPath) = Load(context, root, assemblyName, pe, pdb);
             Bind(files, assembly);
 
-            _last = new ExpressionAssembly(context, assembly, hash, generation, files.Sum(f => f.Methods.Count), root);
+            _last = new ExpressionAssembly(context, assembly, hash, generation, files.Sum(f => f.Methods.Count), root, dllPath);
             _logger.LogInformation("Compiled {Count} expression(s) into generation {Generation} ({Mode}). Sources: {Root}",
                 _last.MethodCount, generation, _options.DebugExpressions ? "debug" : "release", root);
             return new ExpressionBuildResult(_last, Array.Empty<string>(), Reused: false);
@@ -287,10 +286,45 @@ public sealed class ExpressionCompiler
         }
     }
 
-    private void TryWrite(string path, byte[] bytes)
+    /// <summary>
+    /// Loads the assembly from a DLL and PDB written under <c>bin/</c> in the generated folder. Debuggers find
+    /// symbols next to a file-backed module reliably, while symbols passed in memory aren't supported by all
+    /// of them (netcoredbg, for example). Falls back to loading from memory if the folder isn't writable.
+    /// </summary>
+    private (Assembly Assembly, string? Path) Load(AssemblyLoadContext context, string root, string assemblyName, MemoryStream pe, MemoryStream pdb)
     {
-        try { File.WriteAllBytes(path, bytes); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _logger.LogDebug("Couldn't write {Path}: {Message}", path, ex.Message); }
+        var bin = Path.Combine(root, "bin");
+        try
+        {
+            Directory.CreateDirectory(bin);
+            if (!_cleanedBin)
+            {
+                // Remove files from earlier runs. Files still locked by another process are skipped.
+                _cleanedBin = true;
+                DeleteAssemblyFiles(Directory.GetFiles(bin, "ApimLocal.Expressions.*").Where(f => !Path.GetFileName(f).Contains($".p{RunId}.", StringComparison.Ordinal)));
+            }
+
+            var dllPath = Path.Combine(bin, assemblyName + ".dll");
+            File.WriteAllBytes(dllPath, pe.ToArray());
+            File.WriteAllBytes(Path.ChangeExtension(dllPath, ".pdb"), pdb.ToArray());
+            return (context.LoadFromAssemblyPath(dllPath), dllPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Couldn't write expression assemblies to {Bin}: {Message}. Loading from memory; some debuggers won't find symbols.", bin, ex.Message);
+            pe.Position = 0;
+            pdb.Position = 0;
+            return (context.LoadFromStream(pe, pdb), null);
+        }
+    }
+
+    internal static void DeleteAssemblyFiles(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private static void Bind(IEnumerable<GeneratedFile> files, Assembly assembly)
@@ -342,9 +376,10 @@ public sealed class ExpressionAssembly
 {
     private readonly AssemblyLoadContext _context;
 
-    internal ExpressionAssembly(AssemblyLoadContext context, Assembly assembly, string hash, int generation, int methodCount, string root)
+    internal ExpressionAssembly(AssemblyLoadContext context, Assembly assembly, string hash, int generation, int methodCount, string root, string? path)
     {
         _context = context;
+        Path = path;
         Assembly = assembly;
         Hash = hash;
         Generation = generation;
@@ -357,6 +392,10 @@ public sealed class ExpressionAssembly
     public int Generation { get; }
     public int MethodCount { get; }
     public string Root { get; }
+
+    /// <summary>The DLL on disk, with its PDB next to it, or null when loaded from memory.</summary>
+    public string? Path { get; }
+
     public bool IsUnloaded { get; private set; }
 
     /// <summary>Starts unloading. Requests still running this code finish first; the runtime frees it once nothing references it.</summary>
@@ -365,6 +404,13 @@ public sealed class ExpressionAssembly
         if (IsUnloaded) return;
         IsUnloaded = true;
         _context.Unload();
+    }
+
+    /// <summary>Deletes the DLL and PDB. Call after the runtime has released them; locked files are left for the next run's cleanup.</summary>
+    public void DeleteFiles()
+    {
+        if (Path is null) return;
+        ExpressionCompiler.DeleteAssemblyFiles(new[] { Path, System.IO.Path.ChangeExtension(Path, ".pdb") });
     }
 }
 

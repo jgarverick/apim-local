@@ -321,18 +321,26 @@ public static object Line9_SetVariable(GatewayContext context)
 ```
 
 The folder mirrors the artifacts layout, so `apis/shop/operations/get-order/policy.xml` becomes
-`apis/shop/operations/get-order.g.cs`. All files compile into one assembly with a portable PDB,
-and the gateway loads it into a collectible `AssemblyLoadContext`.
+`apis/shop/operations/get-order.g.cs`. All files compile into one assembly per generation. The
+gateway writes it to `.apim-local/generated/bin/` with its PDB next to it, and loads it into a
+collectible `AssemblyLoadContext`. Debuggers find the symbols there the same way they do for any
+other DLL.
 
-To step through an expression:
+### Debug in VS Code
 
-1.  Start the gateway, and attach your debugger to it. In Visual Studio, select **Debug** >
-    **Attach to Process**. In VS Code, use the **.NET: Attach** configuration from the C# extension.
-1.  Open the generated file for the policy, such as
-    `.apim-local/generated/apis/shop/operations/get-order.g.cs`, and set a breakpoint in the method.
-1.  Send a request that runs the policy. The debugger stops in the expression, with `context` and
-    your locals available. You can also put `System.Diagnostics.Debugger.Break();` in an `@{...}`
-    block.
+The repository includes `.vscode/launch.json` and `.vscode/tasks.json` for the
+[C# extension](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp).
+
+1.  In **Run and Debug**, select **Gateway (launch)** and press F5. The task builds the gateway
+    and starts it under the debugger. To debug a gateway that's already running, use
+    **Gateway (attach)** instead and pick the `ApimLocal.Gateway` process.
+1.  After the gateway loads its configuration, open the generated file for the policy, such as
+    `.apim-local/generated/apis/shop/operations/get-order.g.cs`, and set a breakpoint in a method.
+1.  Send a request that runs the policy, from the control surface's **Console** or with curl. The
+    debugger stops in the expression, with `context` and your locals available.
+
+In Visual Studio or Rider, open `ApimLocal.sln`, start the gateway with the debugger, and follow
+the same steps. You can also put `System.Diagnostics.Debugger.Break();` in an `@{...}` block.
 
 Exceptions thrown by an expression include the generated file and line in their stack trace,
 which the gateway writes to its log.
@@ -340,18 +348,43 @@ which the gateway writes to its log.
 ### Hot reload and breakpoints
 
 Editing a policy doesn't need a restart. On reload, the gateway regenerates the sources, compiles
-them in the running process, swaps in the new assembly, and unloads the old one after in-flight
+them in the running process, loads the new generation, and unloads the old one after in-flight
 requests finish. If the expressions didn't change, for example after an edit to
 `apim-local.yaml`, the gateway reuses the existing assembly.
 
 Only the generated files whose policies changed are rewritten, so breakpoints in other files keep
-working across reloads. If you edit the policy that holds a breakpoint, set the breakpoint again
-in the regenerated file. The PDB embeds each generation's source, so the debugger always shows
-the code that's actually running.
+their lines. If you edit the policy that holds a breakpoint, set the breakpoint again in the
+regenerated file. The PDB embeds each generation's source, so the debugger always shows the code
+that's actually running.
+
+Debuggers differ in how they handle a new generation within one debugging session. Visual Studio
+and the VS Code C# debugger rebind breakpoints when a module loads. netcoredbg binds a source file
+to the first module that contains it, so after a reload, start a new netcoredbg session to break
+in the new code.
 
 > [!NOTE]
 > Generated files are rewritten on every reload, so edit the policy XML, not the `.g.cs` file. Add
 > `.apim-local/` to your repository's `.gitignore`.
+
+### Test debugging end to end
+
+`scripts/debug-test.py` checks the whole debugging path with
+[netcoredbg](https://github.com/Samsung/netcoredbg), an open-source .NET debugger that speaks the
+Debug Adapter Protocol. It attaches to a running gateway, sets breakpoints in the generated
+sources, sends requests, and checks that the debugger stops with `context` and locals available.
+Then it edits a policy, waits for the hot reload, and checks that a breakpoint stops in the new
+generation.
+
+1.  Download netcoredbg for your platform from its
+    [releases page](https://github.com/Samsung/netcoredbg/releases).
+1.  Start the gateway with the sample configuration.
+1.  From the repository root, run the test with the gateway's process ID:
+
+    ```bash
+    python3 scripts/debug-test.py --netcoredbg /path/to/netcoredbg --pid <gateway process id>
+    ```
+
+The script needs Python 3.9 or later and no other packages. It restores the policy file it edits.
 
 ## Supported policies
 

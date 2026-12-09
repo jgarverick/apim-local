@@ -184,7 +184,13 @@ public sealed class ConfigStore : IHostedService, IDisposable
                 _logger.LogDebug("Unloading expressions generation {Generation}", old.Generation);
 
                 // Collectible contexts are freed by the GC. Nudge it once requests on the old code have drained.
-                _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }, TaskScheduler.Default);
+                _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ =>
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    old.DeleteFiles();
+                }, TaskScheduler.Default);
             }
             LoadErrors = Array.Empty<string>();
 
