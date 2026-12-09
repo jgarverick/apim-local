@@ -1,135 +1,415 @@
-using System.Collections.Concurrent;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
 using System.Text;
-using System.Xml.Linq;
+using System.Text.RegularExpressions;
+using ApimLocal.Configuration;
 using ApimLocal.Context;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Scripting;
-using Microsoft.CodeAnalysis.Scripting;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
+using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace ApimLocal.Expressions;
 
-/// <summary>Globals type for compiled expressions. Exposes <c>context</c> exactly like APIM.</summary>
-public sealed class ExpressionGlobals
-{
-    public GatewayContext context = null!;
-}
-
-public sealed class ExpressionCompileException : Exception
-{
-    public ExpressionCompileException(string location, string code, IEnumerable<string> errors)
-        : base($"{location}: expression failed to compile:{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", errors)}{Environment.NewLine}  Code: {Truncate(code)}")
-    {
-    }
-
-    private static string Truncate(string code)
-    {
-        var oneLine = code.ReplaceLineEndings(" ").Trim();
-        return oneLine.Length > 200 ? oneLine[..200] + "…" : oneLine;
-    }
-}
-
 /// <summary>
-/// Compiles APIM policy expressions (<c>@(...)</c> and <c>@{...}</c>) with Roslyn scripting.
-/// Compiled delegates are cached by source text, so hot reloads only compile what changed.
+/// Compiles APIM policy expressions (<c>@(...)</c> and <c>@{...}</c>) into one assembly per configuration.
+/// <list type="bullet">
+/// <item>Each policy file gets its own generated source file under the generated folder, with one static
+/// method per expression, so you can open the code and set breakpoints in it.</item>
+/// <item>The assembly is emitted with a portable PDB (sources embedded) and loaded into a collectible
+/// <see cref="AssemblyLoadContext"/>, so debuggers can step into expressions and reloads free old code.</item>
+/// <item>If the generated sources haven't changed since the last build, the existing assembly is reused.</item>
+/// </list>
 /// </summary>
 public sealed class ExpressionCompiler
 {
-    private static readonly ScriptOptions Options = ScriptOptions.Default
-        .WithReferences(
-            typeof(object).Assembly,
-            typeof(Enumerable).Assembly,
-            typeof(Uri).Assembly,
-            typeof(System.Text.RegularExpressions.Regex).Assembly,
-            typeof(XElement).Assembly,
-            typeof(System.Xml.XmlDocument).Assembly,
-            typeof(System.Net.WebUtility).Assembly,
-            typeof(System.Security.Cryptography.SHA256).Assembly,
-            typeof(JObject).Assembly,
-            typeof(GatewayContext).Assembly)
-        .WithImports(
-            "System",
-            "System.Collections.Generic",
-            "System.Linq",
-            "System.Net",
-            "System.Security.Cryptography",
-            "System.Text",
-            "System.Text.RegularExpressions",
-            "System.Xml",
-            "System.Xml.Linq",
-            "Newtonsoft.Json",
-            "Newtonsoft.Json.Linq",
-            "ApimLocal.Expressions",
-            "ApimLocal.Context")
-        .WithOptimizationLevel(OptimizationLevel.Release);
-
-    private readonly ConcurrentDictionary<string, Lazy<ScriptRunner<object>>> _cache = new();
-
-    public int CachedCount => _cache.Count;
-
-    /// <summary>Registers an expression for compilation and returns a handle. Call <see cref="CompileAll"/> to compile in parallel.</summary>
-    public CompiledExpression Register(string code, string location)
+    private static readonly string[] Usings =
     {
-        var lazy = _cache.GetOrAdd(code, c => new Lazy<ScriptRunner<object>>(() => Compile(c, location), LazyThreadSafetyMode.ExecutionAndPublication));
-        return new CompiledExpression(code, location, lazy);
-    }
+        "System", "System.Collections.Generic", "System.Linq", "System.Net", "System.Security.Cryptography", "System.Text",
+        "System.Text.RegularExpressions", "System.Xml", "System.Xml.Linq", "Newtonsoft.Json", "Newtonsoft.Json.Linq",
+        "ApimLocal.Context", "ApimLocal.Expressions",
+    };
 
-    /// <summary>Forces compilation of the given expressions in parallel and returns any compile errors.</summary>
-    public static IReadOnlyList<string> CompileAll(IEnumerable<CompiledExpression> expressions)
+    /// <summary>Every assembly the app can load, so expressions can use anything APIM allows and more.</summary>
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(() =>
     {
-        var errors = new ConcurrentBag<string>();
-        Parallel.ForEach(expressions.DistinctBy(e => e.Code), new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, e =>
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))?.Split(Path.PathSeparator) ?? Array.Empty<string>())
+            paths.Add(p);
+        foreach (var a in new[] { typeof(GatewayContext).Assembly, typeof(JObject).Assembly })
+            if (!string.IsNullOrEmpty(a.Location)) paths.Add(a.Location);
+
+        var references = new List<MetadataReference>();
+        foreach (var path in paths.Where(File.Exists))
         {
-            try { _ = e.Runner; }
-            catch (ExpressionCompileException ex) { errors.Add(ex.Message); }
-        });
-        return errors.ToList();
+            try { references.Add(MetadataReference.CreateFromFile(path)); }
+            catch (BadImageFormatException) { }
+        }
+        return references;
+    });
+
+    private readonly GatewayOptions _options;
+    private readonly ILogger<ExpressionCompiler> _logger;
+    private readonly object _lock = new();
+    private ExpressionAssembly? _last;
+    private int _generation;
+
+    public ExpressionCompiler(IOptions<GatewayOptions> options, ILogger<ExpressionCompiler> logger)
+    {
+        _options = options.Value;
+        _logger = logger;
     }
 
-    private static ScriptRunner<object> Compile(string code, string location)
+    /// <summary>Folder for generated sources: Gateway:GeneratedPath, or .apim-local/generated next to the artifacts folder.</summary>
+    public string GeneratedRoot => Path.GetFullPath(!string.IsNullOrEmpty(_options.GeneratedPath)
+        ? _options.GeneratedPath
+        : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ConfigPath)) ?? ".", ".apim-local", "generated"));
+
+    /// <summary>Creates an unbound expression. <see cref="Build"/> compiles it and binds its delegate.</summary>
+    public CompiledExpression Register(string code, string location, bool isBlock) => new(code, location, isBlock);
+
+    /// <summary>
+    /// Generates, compiles, and loads the expressions, then binds each one to its compiled method.
+    /// When <paramref name="emit"/> is false (other configuration errors exist), only compile errors are reported.
+    /// </summary>
+    public ExpressionBuildResult Build(IReadOnlyList<CompiledExpression> expressions, bool emit)
     {
-        var script = CSharpScript.Create<object>(code, Options, typeof(ExpressionGlobals));
-        var diagnostics = script.Compile().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        if (diagnostics.Count > 0)
-            throw new ExpressionCompileException(location, code, diagnostics.Select(d => d.GetMessage(CultureInfo.InvariantCulture)));
-        return script.CreateDelegate();
-    }
-}
-
-public sealed class CompiledExpression
-{
-    private readonly Lazy<ScriptRunner<object>> _runner;
-
-    internal CompiledExpression(string code, string location, Lazy<ScriptRunner<object>> runner)
-    {
-        Code = code;
-        Location = location;
-        _runner = runner;
-    }
-
-    public string Code { get; }
-    public string Location { get; }
-
-    internal ScriptRunner<object> Runner
-    {
-        get
+        lock (_lock)
         {
-            try { return _runner.Value; }
-            catch (ExpressionCompileException ex) when (!ex.Message.StartsWith(Location, StringComparison.Ordinal))
+            var root = GeneratedRoot;
+            var files = Generate(expressions, root);
+            var hash = Hash(files);
+
+            if (emit && _last is { IsUnloaded: false } last && last.Hash == hash)
             {
-                // Same code compiled from a different location first; report it against this one too.
-                throw new ExpressionCompileException(Location, Code, new[] { ex.Message });
+                Bind(files, last.Assembly);
+                return new ExpressionBuildResult(last, Array.Empty<string>(), Reused: true);
+            }
+
+            WriteSources(files, root);
+
+            var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+            var trees = files.Select(f => CSharpSyntaxTree.ParseText(SourceText.From(f.Text, Encoding.UTF8), parseOptions, f.FullPath)).ToList();
+            var generation = Interlocked.Increment(ref _generation);
+            var compilation = CSharpCompilation.Create(
+                $"ApimLocal.Expressions.g{generation}",
+                trees,
+                References.Value,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
+                    optimizationLevel: _options.DebugExpressions ? OptimizationLevel.Debug : OptimizationLevel.Release,
+                    nullableContextOptions: NullableContextOptions.Disable,
+                    concurrentBuild: true));
+
+            var errors = MapErrors(compilation.GetDiagnostics(), files, root);
+            if (errors.Count > 0 || !emit) return new ExpressionBuildResult(null, errors, Reused: false);
+
+            using var pe = new MemoryStream();
+            using var pdb = new MemoryStream();
+            var emitResult = compilation.Emit(pe, pdb,
+                options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb),
+                embeddedTexts: trees.Select(t => EmbeddedText.FromSource(t.FilePath, t.GetText())));
+            if (!emitResult.Success)
+                return new ExpressionBuildResult(null, MapErrors(emitResult.Diagnostics, files, root), Reused: false);
+
+            // Kept on disk for inspection with a decompiler; the debugger uses the in-memory copy.
+            TryWrite(Path.Combine(root, "ApimLocal.Expressions.dll"), pe.ToArray());
+            TryWrite(Path.Combine(root, "ApimLocal.Expressions.pdb"), pdb.ToArray());
+
+            pe.Position = 0;
+            pdb.Position = 0;
+            var context = new AssemblyLoadContext($"apim-local-expressions-g{generation}", isCollectible: true);
+            var assembly = context.LoadFromStream(pe, pdb);
+            Bind(files, assembly);
+
+            _last = new ExpressionAssembly(context, assembly, hash, generation, files.Sum(f => f.Methods.Count), root);
+            _logger.LogInformation("Compiled {Count} expression(s) into generation {Generation} ({Mode}). Sources: {Root}",
+                _last.MethodCount, generation, _options.DebugExpressions ? "debug" : "release", root);
+            return new ExpressionBuildResult(_last, Array.Empty<string>(), Reused: false);
+        }
+    }
+
+    // ------------------------------------------------------------------ Source generation
+
+    private sealed record GeneratedMethod(string Name, IReadOnlyList<CompiledExpression> Handles, int FirstLine, int LastLine);
+
+    private sealed record GeneratedFile(string RelativePath, string FullPath, string ClassName, string Text, List<GeneratedMethod> Methods);
+
+    /// <summary>One file per policy file, one method per distinct expression, ordered by line so unchanged files stay stable.</summary>
+    private static List<GeneratedFile> Generate(IReadOnlyList<CompiledExpression> expressions, string root)
+    {
+        var files = new List<GeneratedFile>();
+        var classNames = new HashSet<string>(StringComparer.Ordinal);
+
+        var byFile = expressions
+            .GroupBy(e => (e.Location, e.Code, e.IsBlock))
+            .Select(g => g.ToList())
+            .GroupBy(g => g[0].SourceFile, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal);
+
+        foreach (var fileGroup in byFile)
+        {
+            var relative = GeneratedPathFor(fileGroup.Key);
+            var className = UniqueName(Identifier(Regex.Replace(relative, @"\.g\.cs$", string.Empty)), classNames);
+            var sb = new StringBuilder();
+            var line = 1;
+            void Append(string text = "")
+            {
+                sb.Append(text).Append('\n');
+                line++;
+            }
+
+            Append("// <auto-generated>");
+            Append($"// Generated by apim-local from {fileGroup.Key}.");
+            Append("// Edit the policy file, not this file. It's rewritten on every reload.");
+            Append("// </auto-generated>");
+            Append("#nullable disable");
+            Append("#pragma warning disable CS0162, CS0168, CS0219, CS8321");
+            foreach (var u in Usings) Append($"using {u};");
+            Append();
+            Append("namespace ApimLocal.Generated;");
+            Append();
+            Append($"internal static class {className}");
+            Append("{");
+
+            var methods = new List<GeneratedMethod>();
+            var methodNames = new HashSet<string>(StringComparer.Ordinal);
+            var ordered = fileGroup
+                .OrderBy(g => g[0].SourceLine ?? int.MaxValue)
+                .ThenBy(g => g[0].Location, StringComparer.Ordinal)
+                .ThenBy(g => g[0].Code, StringComparer.Ordinal);
+
+            foreach (var handles in ordered)
+            {
+                var e = handles[0];
+                var baseName = e.SourceLine is { } l ? $"Line{l}_{Identifier(e.PolicyName, pascal: true)}" : $"Expr_{Identifier(e.PolicyName, pascal: true)}";
+                var name = UniqueName(baseName, methodNames);
+
+                if (methods.Count > 0) Append();
+                Append($"    // {e.Location}");
+                Append($"    public static object {name}(GatewayContext context)");
+                Append("    {");
+                var first = line;
+                foreach (var codeLine in Body(e)) Append(codeLine);
+                var last = line - 1;
+                Append("    }");
+                methods.Add(new GeneratedMethod(name, handles, first, last));
+            }
+
+            Append("}");
+            files.Add(new GeneratedFile(relative, Path.Combine(root, relative), className, sb.ToString(), methods));
+        }
+        return files;
+    }
+
+    /// <summary>The method body: <c>return expr;</c> for <c>@(...)</c>, the statements for <c>@{...}</c>.</summary>
+    private static IEnumerable<string> Body(CompiledExpression e)
+    {
+        var lines = e.Code.Replace("\r\n", "\n").Split('\n').ToList();
+        while (lines.Count > 0 && string.IsNullOrWhiteSpace(lines[0])) lines.RemoveAt(0);
+        while (lines.Count > 0 && string.IsNullOrWhiteSpace(lines[^1])) lines.RemoveAt(lines.Count - 1);
+        if (lines.Count == 0) lines.Add(string.Empty);
+
+        // Remove the indentation the code had inside the XML, keeping its relative indentation.
+        var indent = lines.Skip(1).Where(l => l.Trim().Length > 0).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
+        var dedented = lines.Select((l, i) => i == 0 ? l.Trim() : (l.Length >= indent ? l[indent..] : l.TrimStart()).TrimEnd()).ToList();
+
+        if (e.IsBlock) return dedented.Select(l => l.Length == 0 ? string.Empty : "        " + l);
+        if (dedented.Count == 1) return new[] { $"        return {dedented[0]};" };
+        return new[] { "        return (" }.Concat(dedented.Select(l => "            " + l)).Append("        );");
+    }
+
+    /// <summary>apis/shop/operations/get-order/policy.xml → apis/shop/operations/get-order.g.cs</summary>
+    private static string GeneratedPathFor(string sourceFile)
+    {
+        var path = sourceFile.Replace('\\', '/');
+        if (path.EndsWith("/policy.xml", StringComparison.OrdinalIgnoreCase)) path = path[..^"/policy.xml".Length];
+        else if (path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) path = path[..^4];
+        if (path.Length == 0) path = "policy";
+        return path + ".g.cs";
+    }
+
+    private static string Identifier(string text, bool pascal = false)
+    {
+        var parts = Regex.Split(text, "[^A-Za-z0-9]+").Where(p => p.Length > 0);
+        var id = pascal
+            ? string.Concat(parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..]))
+            : string.Join("_", parts);
+        if (id.Length == 0) id = "Expr";
+        return char.IsDigit(id[0]) ? "_" + id : id;
+    }
+
+    private static string UniqueName(string name, HashSet<string> used)
+    {
+        var candidate = name;
+        for (var i = 2; !used.Add(candidate); i++) candidate = $"{name}_{i}";
+        return candidate;
+    }
+
+    private static string Hash(IEnumerable<GeneratedFile> files)
+    {
+        using var sha = SHA256.Create();
+        foreach (var f in files)
+        {
+            var bytes = Encoding.UTF8.GetBytes(f.RelativePath + "\0" + f.Text + "\0");
+            sha.TransformBlock(bytes, 0, bytes.Length, null, 0);
+        }
+        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        return Convert.ToHexString(sha.Hash!);
+    }
+
+    private void WriteSources(IEnumerable<GeneratedFile> files, string root)
+    {
+        try
+        {
+            Directory.CreateDirectory(root);
+            var expected = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var f in files)
+            {
+                expected.Add(f.FullPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(f.FullPath)!);
+                // Only rewrite changed files, so editors and debuggers don't see churn in files you didn't touch.
+                if (!File.Exists(f.FullPath) || File.ReadAllText(f.FullPath) != f.Text) File.WriteAllText(f.FullPath, f.Text, new UTF8Encoding(false));
+            }
+
+            foreach (var stale in Directory.GetFiles(root, "*.g.cs", SearchOption.AllDirectories).Where(p => !expected.Contains(p)))
+                File.Delete(stale);
+            foreach (var dir in Directory.GetDirectories(root, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+                if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Couldn't write generated expression sources to {Root}: {Message}. Set Gateway:GeneratedPath to a writable folder to debug expressions.", root, ex.Message);
+        }
+    }
+
+    private void TryWrite(string path, byte[] bytes)
+    {
+        try { File.WriteAllBytes(path, bytes); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _logger.LogDebug("Couldn't write {Path}: {Message}", path, ex.Message); }
+    }
+
+    private static void Bind(IEnumerable<GeneratedFile> files, Assembly assembly)
+    {
+        foreach (var file in files)
+        {
+            var type = assembly.GetType("ApimLocal.Generated." + file.ClassName, throwOnError: true)!;
+            foreach (var method in file.Methods)
+            {
+                var invoker = type.GetMethod(method.Name, BindingFlags.Public | BindingFlags.Static)!.CreateDelegate<Func<GatewayContext, object>>();
+                foreach (var handle in method.Handles) handle.Bind(invoker, $"{file.RelativePath}:{method.FirstLine}");
             }
         }
     }
 
-    public async Task<object?> EvaluateAsync(GatewayContext context)
+    /// <summary>Reports compile errors against the policy file and line, with the generated location for reference.</summary>
+    private static List<string> MapErrors(IEnumerable<Diagnostic> diagnostics, IReadOnlyList<GeneratedFile> files, string root)
     {
+        var errors = new List<string>();
+        foreach (var group in diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).GroupBy(d =>
+        {
+            var span = d.Location.GetLineSpan();
+            var file = files.FirstOrDefault(f => string.Equals(f.FullPath, span.Path, StringComparison.Ordinal));
+            var line = span.StartLinePosition.Line + 1;
+            return (File: file, Method: file?.Methods.FirstOrDefault(m => line >= m.FirstLine && line <= m.LastLine), Line: line);
+        }).GroupBy(g => (g.Key.File, g.Key.Method)))
+        {
+            var (file, method) = group.Key;
+            var messages = group.SelectMany(g => g.Select(d => d.GetMessage(CultureInfo.InvariantCulture))).Distinct().ToList();
+            if (method is null)
+            {
+                errors.Add($"Generated expression code failed to compile: {string.Join(" ", messages)}");
+                continue;
+            }
+            var e = method.Handles[0];
+            var where = $"{file!.FullPath}:{group.Min(g => g.Key.Line)}";
+            var code = e.Code.ReplaceLineEndings(" ").Trim();
+            errors.Add($"{e.Location}: expression failed to compile:{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", messages)}" +
+                       $"{Environment.NewLine}  Code: {(code.Length > 200 ? code[..200] + "…" : code)}{Environment.NewLine}  Generated: {where}");
+        }
+        return errors;
+    }
+}
+
+public sealed record ExpressionBuildResult(ExpressionAssembly? Assembly, IReadOnlyList<string> Errors, bool Reused);
+
+/// <summary>One compiled generation of expressions, loaded in its own collectible load context.</summary>
+public sealed class ExpressionAssembly
+{
+    private readonly AssemblyLoadContext _context;
+
+    internal ExpressionAssembly(AssemblyLoadContext context, Assembly assembly, string hash, int generation, int methodCount, string root)
+    {
+        _context = context;
+        Assembly = assembly;
+        Hash = hash;
+        Generation = generation;
+        MethodCount = methodCount;
+        Root = root;
+    }
+
+    public Assembly Assembly { get; }
+    public string Hash { get; }
+    public int Generation { get; }
+    public int MethodCount { get; }
+    public string Root { get; }
+    public bool IsUnloaded { get; private set; }
+
+    /// <summary>Starts unloading. Requests still running this code finish first; the runtime frees it once nothing references it.</summary>
+    public void Unload()
+    {
+        if (IsUnloaded) return;
+        IsUnloaded = true;
+        _context.Unload();
+    }
+}
+
+/// <summary>A policy expression. Bound to a compiled method after <see cref="ExpressionCompiler.Build"/>.</summary>
+public sealed class CompiledExpression
+{
+    private Func<GatewayContext, object>? _invoker;
+
+    internal CompiledExpression(string code, string location, bool isBlock)
+    {
+        Code = code;
+        Location = location;
+        IsBlock = isBlock;
+
+        // Location is "<file>[:line] > <section> > <policy>".
+        var parts = location.Split(" > ");
+        var source = parts[0];
+        var m = Regex.Match(source, @"^(.*):(\d+)$");
+        SourceFile = m.Success ? m.Groups[1].Value : source;
+        SourceLine = m.Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : null;
+        PolicyName = parts.Length > 0 ? parts[^1] : "expression";
+    }
+
+    public string Code { get; }
+    public string Location { get; }
+    public bool IsBlock { get; }
+    public string SourceFile { get; }
+    public int? SourceLine { get; }
+    public string PolicyName { get; }
+
+    /// <summary>The generated file and line of the method, relative to the generated folder.</summary>
+    public string? GeneratedLocation { get; private set; }
+
+    internal void Bind(Func<GatewayContext, object> invoker, string generatedLocation)
+    {
+        _invoker = invoker;
+        GeneratedLocation = generatedLocation;
+    }
+
+    public Task<object?> EvaluateAsync(GatewayContext context)
+    {
+        var invoker = _invoker ?? throw new InvalidOperationException($"Expression at {Location} wasn't compiled.");
         try
         {
-            return await Runner(new ExpressionGlobals { context = context });
+            return Task.FromResult<object?>(invoker(context));
         }
         catch (PolicyErrorException) { throw; }
         catch (Exception ex)
@@ -163,12 +443,17 @@ public sealed class PolicyValue
     {
         var trimmed = raw.Trim();
         string? code = null;
+        var isBlock = false;
         if (trimmed.StartsWith("@(", StringComparison.Ordinal) && trimmed.EndsWith(')')) code = trimmed[2..^1];
-        else if (trimmed.StartsWith("@{", StringComparison.Ordinal) && trimmed.EndsWith('}')) code = trimmed[2..^1];
+        else if (trimmed.StartsWith("@{", StringComparison.Ordinal) && trimmed.EndsWith('}'))
+        {
+            code = trimmed[2..^1];
+            isBlock = true;
+        }
 
         if (code is null) return new PolicyValue(raw, null);
 
-        var expression = compiler.Register(code, location);
+        var expression = compiler.Register(code, location, isBlock);
         registry.Add(expression);
         return new PolicyValue(null, expression);
     }

@@ -523,7 +523,8 @@ function renderOverview() {
           : `<div class="empty" style="padding:20px">No subscription keys. Add them under <code>subscriptions</code> in <code>apim-local.yaml</code>.</div>`}
       </div>
       <div class="card"><h2>Sources</h2>
-        <table class="kvt">${c.sources.map((s, i) => `<tr><td>${i === 0 ? "Artifacts" : /apim-local/.test(s) ? "Local settings" : "Overrides"}</td><td>${esc(s)}</td></tr>`).join("")}</table>
+        <table class="kvt">${c.sources.map((s, i) => `<tr><td>${i === 0 ? "Artifacts" : /apim-local\.ya?ml$/.test(s) ? "Local settings" : "Overrides"}</td><td>${esc(s)}</td></tr>`).join("")}
+          ${c.generatedPath ? `<tr><td>Generated code</td><td>${esc(c.generatedPath)} <span class="faint">(generation ${esc(c.expressionGeneration)})</span></td></tr>` : ""}</table>
         ${c.disabledInSettings.length ? `<p class="muted" style="margin:10px 0 0">Turned off in settings: ${c.disabledInSettings.map(p => `<span class="tag warn">${esc(p)}</span>`).join("")}</p>` : ""}
       </div>
     </div>`;

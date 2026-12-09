@@ -10,7 +10,8 @@ WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_URLS=http://+:8080 \
     Gateway__ConfigPath=/config \
-    Gateway__PollIntervalSeconds=2
+    Gateway__PollIntervalSeconds=2 \
+    Gateway__GeneratedPath=/tmp/apim-local/generated
 EXPOSE 8080
 VOLUME /config
 ENTRYPOINT ["dotnet", "ApimLocal.Gateway.dll"]

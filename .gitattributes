@@ -1,0 +1,13 @@
+# Store text files with LF line endings in the repository. Your working copy uses
+# your platform's line endings (core.autocrlf), so diffs only show real changes.
+* text=auto
+
+# Shell scripts must keep LF line endings to run in bash, including in Docker.
+*.sh text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.ico binary
+*.dll binary
+*.pdb binary

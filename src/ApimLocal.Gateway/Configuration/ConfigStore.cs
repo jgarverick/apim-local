@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ApimLocal.Diagnostics;
+using ApimLocal.Expressions;
 using Microsoft.Extensions.Options;
 
 namespace ApimLocal.Configuration;
@@ -30,6 +31,18 @@ public sealed class GatewayOptions
     /// </summary>
     public int PollIntervalSeconds { get; set; }
 
+    /// <summary>
+    /// Compiles expressions without optimizations, so locals stay visible in the debugger. Turn off to
+    /// measure performance closer to a release build.
+    /// </summary>
+    public bool DebugExpressions { get; set; } = true;
+
+    /// <summary>
+    /// Folder for generated expression sources. When not set, the gateway uses <c>.apim-local/generated</c>
+    /// next to the artifacts folder.
+    /// </summary>
+    public string? GeneratedPath { get; set; }
+
     /// <summary>Accepts self-signed backend certificates. Fine for local development; don't use it elsewhere.</summary>
     public bool AllowUntrustedBackendCertificates { get; set; } = true;
 
@@ -44,12 +57,14 @@ public sealed class ConfigStore : IHostedService, IDisposable
     private readonly GatewayOptions _options;
     private readonly ILogger<ConfigStore> _logger;
     private readonly RequestLog _log;
+    private readonly ExpressionCompiler _compiler;
     private readonly SemaphoreSlim _reloadLock = new(1, 1);
     private FileSystemWatcher? _watcher;
     private Timer? _debounce;
 
-    public ConfigStore(ConfigLoader loader, IOptions<GatewayOptions> options, RequestLog log, ILogger<ConfigStore> logger)
+    public ConfigStore(ConfigLoader loader, IOptions<GatewayOptions> options, RequestLog log, ExpressionCompiler compiler, ILogger<ConfigStore> logger)
     {
+        _compiler = compiler;
         _log = log;
         _loader = loader;
         _options = options.Value;
@@ -83,6 +98,9 @@ public sealed class ConfigStore : IHostedService, IDisposable
 
     private readonly List<FileSystemWatcher> _extraWatchers = new();
 
+    /// <summary>Generated expression sources never trigger a reload, even if they live inside the artifacts folder.</summary>
+    private bool IsGenerated(string path) => Path.GetFullPath(path).StartsWith(_compiler.GeneratedRoot, StringComparison.Ordinal);
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await ReloadAsync("startup");
@@ -96,11 +114,17 @@ public sealed class ConfigStore : IHostedService, IDisposable
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
                 EnableRaisingEvents = true,
             };
-            FileSystemEventHandler onChange = (_, _) => _debounce.Change(400, Timeout.Infinite);
+            FileSystemEventHandler onChange = (_, e) =>
+            {
+                if (!IsGenerated(e.FullPath)) _debounce.Change(400, Timeout.Infinite);
+            };
             _watcher.Changed += onChange;
             _watcher.Created += onChange;
             _watcher.Deleted += onChange;
-            _watcher.Renamed += (_, _) => _debounce.Change(400, Timeout.Infinite);
+            _watcher.Renamed += (_, e) =>
+            {
+                if (!IsGenerated(e.FullPath)) _debounce.Change(400, Timeout.Infinite);
+            };
 
             foreach (var file in ExtraFiles().Where(f => !f.StartsWith(ConfigRoot, StringComparison.Ordinal)))
             {
@@ -136,7 +160,8 @@ public sealed class ConfigStore : IHostedService, IDisposable
     private string Fingerprint()
     {
         if (!Directory.Exists(ConfigRoot)) return string.Empty;
-        var files = Directory.GetFiles(ConfigRoot, "*", SearchOption.AllDirectories).Concat(ExtraFiles().Where(File.Exists)).Order(StringComparer.Ordinal)
+        var files = Directory.GetFiles(ConfigRoot, "*", SearchOption.AllDirectories).Where(f => !IsGenerated(f))
+            .Concat(ExtraFiles().Where(File.Exists)).Order(StringComparer.Ordinal)
             .Select(f => { var info = new FileInfo(f); return $"{f}|{info.Length}|{info.LastWriteTimeUtc.Ticks}"; });
         return string.Join("\n", files);
     }
@@ -149,12 +174,24 @@ public sealed class ConfigStore : IHostedService, IDisposable
             var stopwatch = Stopwatch.StartNew();
             var sources = ResolveSources();
             var snapshot = await Task.Run(() => _loader.Load(sources));
+            var previous = Current;
             Current = snapshot;
+
+            // Free the previous generation of compiled expressions. In-flight requests finish on it first.
+            if (previous.Expressions is { } old && !ReferenceEquals(old, snapshot.Expressions))
+            {
+                old.Unload();
+                _logger.LogDebug("Unloading expressions generation {Generation}", old.Generation);
+
+                // Collectible contexts are freed by the GC. Nudge it once requests on the old code have drained.
+                _ = Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }, TaskScheduler.Default);
+            }
             LoadErrors = Array.Empty<string>();
 
             _logger.LogInformation(
                 "Config loaded ({Reason}) in {Elapsed}ms: {ApiCount} API(s), {OperationCount} operation(s), {ExpressionCount} expression(s)",
                 reason, stopwatch.ElapsedMilliseconds, snapshot.Apis.Count, snapshot.Apis.Sum(a => a.Operations.Count), snapshot.ExpressionCount);
+            if (snapshot.ExpressionsReused) _logger.LogInformation("  expressions unchanged; reused generation {Generation}", snapshot.Expressions?.Generation);
             foreach (var source in snapshot.Sources) _logger.LogInformation("  source: {Source}", source);
 
             foreach (var api in snapshot.Apis)
