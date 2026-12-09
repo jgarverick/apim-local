@@ -1,0 +1,14 @@
+# Used by the Docker integration tests. Paths are relative to this file.
+services:
+  apim-local:
+    image: ${APIM_LOCAL_DOCKER_IMAGE:-ghcr.io/jgarverick/apim-local:latest}
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+    volumes:
+      - ../../../config:/config:ro
+      - ./.apim-local/generated:/apim-local/generated
+    environment:
+      Gateway__GeneratedPath: /apim-local/generated
+      # The extension passes the key it generates in APIM_LOCAL_MANAGEMENT_KEY.
+      Gateway__ManagementKey: ${APIM_LOCAL_MANAGEMENT_KEY:-}

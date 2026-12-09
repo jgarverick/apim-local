@@ -9,6 +9,8 @@ services:
       - ${LOCAL_SETTINGS_PATH:-./apim-local.yaml}:/settings/apim-local.yaml:ro
     environment:
       Gateway__LocalSettingsPath: /settings/apim-local.yaml
+      # The VS Code extension passes the management key it generates in APIM_LOCAL_MANAGEMENT_KEY.
+      Gateway__ManagementKey: ${APIM_LOCAL_MANAGEMENT_KEY:-}
       # Optional: an APIOps publisher override file. Mount it and uncomment.
       # Gateway__OverridesPath: /settings/configuration.local.yaml
     extra_hosts:

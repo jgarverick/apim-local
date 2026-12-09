@@ -1,0 +1,39 @@
+// A stand-in for ApimLocal.Gateway.dll in unit tests, run with `node`. It speaks enough of the gateway's
+// contract for the local runner: --port, the ready line, the management key, /_local/api/info, and
+// /_local/api/shutdown. FAKE_GATEWAY controls failures: "ignore-shutdown", "crash", "exit-early", or "child".
+const http = require("http");
+const { spawn } = require("child_process");
+
+const args = process.argv.slice(2);
+const port = Number(args[args.indexOf("--port") + 1] ?? 8080);
+const key = process.env.Gateway__ManagementKey;
+const mode = process.env.FAKE_GATEWAY ?? "";
+
+if (mode === "exit-early") {
+  console.log("fake: failing before ready");
+  process.exit(3);
+}
+
+let childPid;
+if (mode === "child") {
+  childPid = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }).pid;
+}
+
+const server = http.createServer((req, res) => {
+  if (key && req.headers["x-apimlocal-key"] !== key) { res.writeHead(401); res.end('{"message":"requires a management key"}'); return; }
+  if (req.url === "/_local/api/info") {
+    res.end(JSON.stringify({ name: "apim-local", version: "0.0.0-fake", apiVersion: 1, processId: process.pid, args, childPid }));
+  } else if (req.url === "/_local/api/shutdown") {
+    res.writeHead(202); res.end();
+    if (mode !== "ignore-shutdown") setTimeout(() => process.exit(0), 50);
+  } else {
+    res.writeHead(404); res.end();
+  }
+});
+
+server.listen(port, "127.0.0.1", () => {
+  const url = `http://127.0.0.1:${server.address().port}`;
+  console.log("fake: listening");
+  console.log(`APIM-LOCAL-READY ${JSON.stringify({ url, urls: [url], pid: process.pid, apiVersion: 1, configLoaded: true })}`);
+  if (mode === "crash") setTimeout(() => { console.error("fake: unhandled exception"); process.exit(134); }, 300);
+});

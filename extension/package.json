@@ -1,0 +1,257 @@
+{
+  "name": "apim-local",
+  "displayName": "APIM Local",
+  "description": "Run, inspect, and debug a local Azure API Management gateway built from your APIOps artifacts.",
+  "version": "0.1.0",
+  "preview": true,
+  "publisher": "jgarverick",
+  "author": "Josh Garverick",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jgarverick/apim-local",
+    "directory": "extension"
+  },
+  "bugs": "https://github.com/jgarverick/apim-local/issues",
+  "homepage": "https://github.com/jgarverick/apim-local/tree/main/extension#readme",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other",
+    "Debuggers",
+    "Testing"
+  ],
+  "keywords": [
+    "azure",
+    "api management",
+    "apim",
+    "apiops",
+    "gateway",
+    "policy"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/apis/*/apiInformation.json",
+    "workspaceContains:**/apim-local.yaml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Starting a gateway runs policy expressions and, in local mode, possibly a gateway build from the workspace, so it needs a trusted workspace.",
+      "restrictedConfigurations": [
+        "apimLocal.local.gateway",
+        "apimLocal.local.dotnetPath",
+        "apimLocal.env",
+        "apimLocal.docker.image",
+        "apimLocal.docker.composeFile"
+      ]
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "apimLocal.start",
+        "title": "Start Gateway",
+        "category": "APIM Local",
+        "icon": "$(play)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "apimLocal.stop",
+        "title": "Stop Gateway",
+        "category": "APIM Local",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "apimLocal.restart",
+        "title": "Restart Gateway",
+        "category": "APIM Local",
+        "icon": "$(debug-restart)",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "apimLocal.attach",
+        "title": "Attach to a Running Gateway",
+        "category": "APIM Local",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "apimLocal.reload",
+        "title": "Reload Configuration",
+        "category": "APIM Local",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "apimLocal.openControlSurface",
+        "title": "Open Control Surface",
+        "category": "APIM Local",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "apimLocal.showOutput",
+        "title": "Show Output",
+        "category": "APIM Local",
+        "icon": "$(output)"
+      },
+      {
+        "command": "apimLocal.showActions",
+        "title": "Show Actions",
+        "category": "APIM Local"
+      },
+      {
+        "command": "apimLocal.clearManagementKey",
+        "title": "Forget the Attach Management Key",
+        "category": "APIM Local"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "apimLocal.showActions",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "APIM Local",
+      "properties": {
+        "apimLocal.mode": {
+          "type": "string",
+          "enum": [
+            "local",
+            "docker",
+            "attach"
+          ],
+          "enumDescriptions": [
+            "Run the gateway as a .NET process.",
+            "Run the gateway in a Docker container.",
+            "Connect to a gateway that's already running."
+          ],
+          "default": "local",
+          "scope": "resource",
+          "description": "How to run the gateway."
+        },
+        "apimLocal.artifactsPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The APIOps artifacts folder. When empty, the first folder in the workspace with an `apis` folder and a `policy.xml` file. Supports `${workspaceFolder}`."
+        },
+        "apimLocal.localSettingsPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The `apim-local.yaml` file. When empty, the one in the artifacts folder, then in its parent folder."
+        },
+        "apimLocal.overridesPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "An APIOps publisher override file."
+        },
+        "apimLocal.port": {
+          "type": "integer",
+          "default": 8080,
+          "minimum": 0,
+          "maximum": 65535,
+          "scope": "resource",
+          "markdownDescription": "The gateway's port, on `127.0.0.1`. `0` picks a free port."
+        },
+        "apimLocal.autoStart": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Start the gateway when the workspace opens."
+        },
+        "apimLocal.generatedPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/.apim-local/generated",
+          "scope": "resource",
+          "description": "Where the gateway writes generated expression sources, in local and Docker modes."
+        },
+        "apimLocal.debugExpressions": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Compile policy expressions without optimizations, so the debugger shows every local."
+        },
+        "apimLocal.env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "scope": "resource",
+          "markdownDescription": "Extra environment variables for the gateway, such as `Gateway__PollIntervalSeconds`."
+        },
+        "apimLocal.local.gateway": {
+          "type": "string",
+          "default": "tool",
+          "scope": "resource",
+          "markdownDescription": "Which gateway to run in local mode: `tool` for the `apim-local` .NET tool, a path to `ApimLocal.Gateway.dll`, or a path to `ApimLocal.Gateway.csproj`."
+        },
+        "apimLocal.local.dotnetPath": {
+          "type": "string",
+          "default": "dotnet",
+          "scope": "machine-overridable",
+          "description": "The dotnet executable."
+        },
+        "apimLocal.docker.image": {
+          "type": "string",
+          "default": "ghcr.io/jgarverick/apim-local:latest",
+          "scope": "resource",
+          "description": "The gateway image for Docker mode."
+        },
+        "apimLocal.docker.composeFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "A compose file to use instead of `docker run`. Set `Gateway__ManagementKey: ${APIM_LOCAL_MANAGEMENT_KEY:-}` in the service's environment so the extension can pass its key."
+        },
+        "apimLocal.docker.service": {
+          "type": "string",
+          "default": "apim-local",
+          "scope": "resource",
+          "description": "The compose service that runs the gateway."
+        },
+        "apimLocal.attach.url": {
+          "type": "string",
+          "default": "http://127.0.0.1:8080",
+          "scope": "resource",
+          "description": "The gateway to attach to."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc -p . --noEmit",
+    "lint": "eslint src",
+    "compile-tests": "tsc -p . --outDir out",
+    "test": "npm run compile-tests && mocha",
+    "test:integration": "npm run build && npm run compile-tests && vscode-test",
+    "package": "vsce package --no-dependencies",
+    "screenshots": "node scripts/screenshots.mjs",
+    "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.100.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.0.0",
+    "mocha": "^12.0.3",
+    "playwright-core": "^1.65.2",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.75.0"
+  }
+}

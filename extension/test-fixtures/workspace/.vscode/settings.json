@@ -1,0 +1,6 @@
+{
+  "apimLocal.artifactsPath": "${workspaceFolder}/../../../config",
+  "apimLocal.localSettingsPath": "${workspaceFolder}/../../../apim-local.yaml",
+  "apimLocal.local.gateway": "${env:APIM_LOCAL_GATEWAY}",
+  "apimLocal.port": 0
+}

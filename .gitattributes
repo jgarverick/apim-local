@@ -13,3 +13,5 @@
 *.pdb binary
 
 .github/workflows/*.lock.yml linguist-generated=true
+# The extension's fake gateway is JavaScript named like the gateway DLL, so keep it diffable text.
+extension/test-fixtures/*.dll text eol=lf diff
