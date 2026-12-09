@@ -1,0 +1,305 @@
+import * as vscode from "vscode";
+import { GatewayClient, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
+import { probe } from "./core/detect";
+import { EventStream } from "./core/events";
+import { GatewayNotFoundError } from "./core/commands";
+import { Mode, RawSettings, ResolvedSettings, SettingsError, resolveSettings } from "./core/settings";
+import { checkApiVersion } from "./core/version";
+import { AttachRunner } from "./runners/attach";
+import { DockerRunner } from "./runners/docker";
+import { LocalRunner } from "./runners/local";
+import { Connection, ExitInfo, Runner, StartError } from "./runners/runner";
+
+export type Status = "stopped" | "starting" | "running" | "stopping" | "error";
+
+export interface GatewayState {
+  status: Status;
+  mode: Mode;
+  baseUrl?: string;
+  port?: number;
+  /** Errors in the gateway's loaded configuration. */
+  errorCount: number;
+  /** True while the event stream is connected. */
+  live: boolean;
+  info?: GatewayInfo;
+  /** Where the gateway came from, such as "the apim-local .NET tool". */
+  description?: string;
+  /** Why the gateway isn't running, after an error. */
+  message?: string;
+}
+
+const MODE_LABELS: Record<Mode, string> = { local: "Local", docker: "Docker", attach: "Attached" };
+export const modeLabel = (mode: Mode): string => MODE_LABELS[mode];
+
+/** Starts, stops, and watches one gateway for the workspace, and publishes its state. */
+export class GatewayController implements vscode.Disposable {
+  private state: GatewayState;
+  private readonly changed = new vscode.EventEmitter<GatewayState>();
+  readonly onDidChangeState = this.changed.event;
+
+  private runner?: Runner;
+  private client?: GatewayClient;
+  private events?: EventStream;
+  private lastAttachUrl?: string;
+
+  constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
+    this.state = { status: "stopped", mode: this.readSettings()?.mode ?? "local", errorCount: 0, live: false };
+  }
+
+  get current(): GatewayState {
+    return this.state;
+  }
+
+  /** A client for the running gateway, with its key. */
+  get gateway(): GatewayClient | undefined {
+    return this.state.status === "running" ? this.client : undefined;
+  }
+
+  get busy(): boolean {
+    return this.state.status === "starting" || this.state.status === "stopping";
+  }
+
+  private setState(patch: Partial<GatewayState>): void {
+    this.state = { ...this.state, ...patch };
+    this.changed.fire(this.state);
+  }
+
+  log(message: string): void {
+    this.output.appendLine(`[apim-local] ${message}`);
+  }
+
+  workspaceFolder(): vscode.WorkspaceFolder | undefined {
+    return vscode.workspace.workspaceFolders?.[0];
+  }
+
+  readSettings(): RawSettings | undefined {
+    const folder = this.workspaceFolder();
+    const c = vscode.workspace.getConfiguration("apimLocal", folder?.uri);
+    return {
+      mode: c.get<Mode>("mode", "local"),
+      artifactsPath: c.get("artifactsPath", ""),
+      localSettingsPath: c.get("localSettingsPath", ""),
+      overridesPath: c.get("overridesPath", ""),
+      port: c.get("port", 8080),
+      autoStart: c.get("autoStart", false),
+      generatedPath: c.get("generatedPath", "${workspaceFolder}/.apim-local/generated"),
+      debugExpressions: c.get("debugExpressions", true),
+      env: c.get<Record<string, string>>("env", {}),
+      local: { gateway: c.get("local.gateway", "tool"), dotnetPath: c.get("local.dotnetPath", "dotnet") },
+      docker: { image: c.get("docker.image", "ghcr.io/jgarverick/apim-local:latest"), composeFile: c.get("docker.composeFile", ""), service: c.get("docker.service", "apim-local") },
+      attach: { url: c.get("attach.url", "http://127.0.0.1:8080") },
+    };
+  }
+
+  /** Starts a gateway in the configured mode, or attaches in attach mode. */
+  async start(): Promise<void> {
+    if (this.busy || this.state.status === "running") return;
+    const raw = this.readSettings()!;
+    if (raw.mode === "attach") return this.attach(raw.attach.url);
+
+    if (!vscode.workspace.isTrusted) {
+      void vscode.window.showWarningMessage("Starting a gateway runs code from this workspace, so it needs a trusted workspace. Attach to a running gateway instead, or trust the workspace.");
+      return;
+    }
+    const folder = this.workspaceFolder();
+    if (!folder) {
+      void vscode.window.showWarningMessage("Open the folder with your APIOps artifacts to start a gateway.");
+      return;
+    }
+
+    let settings: ResolvedSettings;
+    try {
+      settings = resolveSettings(raw, folder.uri.fsPath);
+    } catch (err) {
+      if (err instanceof SettingsError) return this.fail(raw.mode, err.message);
+      throw err;
+    }
+
+    // Detect: a gateway may already be running on this port, from a terminal or compose.
+    let port = raw.port;
+    if (port !== 0) {
+      const url = `http://127.0.0.1:${port}`;
+      const found = await probe(url);
+      if (found.kind === "gateway" || found.kind === "needs-key") {
+        const detail = found.kind === "gateway" ? ` (apim-local ${found.info.version.split("+")[0]}, process ${found.info.processId})` : "";
+        const choice = await vscode.window.showInformationMessage(
+          `A gateway is already running on port ${port}${detail}. Attach to it instead of starting another?`, "Attach", "Start on a Free Port");
+        if (choice === "Attach") return this.attach(url);
+        if (choice !== "Start on a Free Port") return;
+        port = 0;
+      } else if (found.kind === "other") {
+        this.log(`Port ${port} is in use by something else, so the gateway starts on a free port.`);
+        port = 0;
+      }
+    }
+
+    const host = { log: (line: string) => this.output.appendLine(line) };
+    const runner: Runner = raw.mode === "docker" ? new DockerRunner(settings, port, host) : new LocalRunner(settings, port, host);
+    await this.run(runner);
+  }
+
+  /** Connects to a running gateway by URL, with the key from secret storage. Prompts for a key when it needs one. */
+  async attach(url?: string): Promise<void> {
+    if (this.busy) return;
+    if (this.state.status === "running") await this.stop();
+    url ??= await vscode.window.showInputBox({
+      title: "Attach to a running gateway",
+      prompt: "The gateway's base URL",
+      value: this.lastAttachUrl ?? this.readSettings()?.attach.url ?? "http://127.0.0.1:8080",
+      validateInput: v => /^https?:\/\/[^/]+/.test(v.trim()) ? undefined : "Enter a URL such as http://127.0.0.1:8080",
+    });
+    if (!url) return;
+    url = url.trim().replace(/\/+$/, "");
+    this.lastAttachUrl = url;
+
+    let key = await this.context.secrets.get(secretName(url));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.run(new AttachRunner(url, key), /* rethrowKeyErrors */ true);
+        return;
+      } catch (err) {
+        if (!(err instanceof GatewayHttpError && err.needsKey) || attempt > 0) return this.fail("attach", message(err));
+        key = await vscode.window.showInputBox({
+          title: `Management key for ${url}`,
+          prompt: key ? "That key didn't work. Enter the gateway's management key (Gateway:ManagementKey)." : "This gateway needs its management key (Gateway:ManagementKey). It's kept in VS Code's secret storage.",
+          password: true,
+          ignoreFocusOut: true,
+        });
+        if (!key) return this.fail("attach", "Attaching needs the gateway's management key.", false);
+        await this.context.secrets.store(secretName(url), key);
+      }
+    }
+  }
+
+  async forgetAttachKey(): Promise<void> {
+    const url = this.lastAttachUrl ?? this.readSettings()?.attach.url;
+    if (url) await this.context.secrets.delete(secretName(url.replace(/\/+$/, "")));
+    void vscode.window.showInformationMessage(`Forgot the management key for ${url}.`);
+  }
+
+  private async run(runner: Runner, rethrowKeyErrors = false): Promise<void> {
+    this.runner = runner;
+    this.setState({ status: "starting", mode: runner.mode, message: undefined, errorCount: 0, live: false, info: undefined, baseUrl: undefined });
+    runner.onUnexpectedExit = info => this.onUnexpectedExit(runner, info);
+    try {
+      const connection = await runner.start();
+      await this.connect(connection, runner);
+    } catch (err) {
+      if (this.runner === runner) this.runner = undefined;
+      await runner.stop().catch(() => undefined);
+      if (rethrowKeyErrors && err instanceof GatewayHttpError && err.needsKey) {
+        this.setState({ status: "stopped" });
+        throw err;
+      }
+      const lines = err instanceof StartError ? err.lastLines : [];
+      this.fail(runner.mode, message(err), true, lines);
+    }
+  }
+
+  /** Reads the gateway's info and configuration, checks the contract version, and opens the event stream. */
+  private async connect(connection: Connection, runner: Runner): Promise<void> {
+    const client = new GatewayClient(connection.baseUrl, connection.key);
+    const info = await client.info();
+    const check = checkApiVersion(info.apiVersion, info.version);
+    if (!check.ok) throw new Error(check.message);
+
+    this.client = client;
+    const config = await client.config().catch(() => undefined);
+    this.events?.close();
+    this.events = new EventStream(client.url("/_local/api/events"), client.headers(), {
+      onEvent: e => { if (e.event === "config") void this.refreshConfig(); },
+      onConnection: live => { if (this.runner === runner) this.setState({ live }); },
+    });
+    this.events.start();
+
+    const port = Number(new URL(connection.baseUrl).port) || undefined;
+    this.log(`Gateway running at ${connection.baseUrl} (${connection.description}, apim-local ${info.version.split("+")[0]}).`);
+    this.setState({
+      status: "running", baseUrl: connection.baseUrl, port, info, description: connection.description,
+      errorCount: config ? errorCount(config) : 0,
+    });
+  }
+
+  private async refreshConfig(): Promise<void> {
+    const config = await this.client?.config().catch(() => undefined);
+    if (config && this.state.status === "running") this.setState({ errorCount: errorCount(config) });
+  }
+
+  async stop(): Promise<void> {
+    const runner = this.runner;
+    if (!runner || this.state.status === "stopping") return;
+    this.setState({ status: "stopping" });
+    this.events?.close();
+    this.events = undefined;
+    try {
+      await runner.stop();
+      this.log(runner.mode === "attach" ? "Disconnected. The gateway is still running." : "Gateway stopped.");
+    } finally {
+      this.runner = undefined;
+      this.client = undefined;
+      this.setState({ status: "stopped", live: false, baseUrl: undefined, port: undefined, info: undefined, errorCount: 0 });
+    }
+  }
+
+  async restart(): Promise<void> {
+    const mode = this.state.mode;
+    const attachUrl = mode === "attach" ? this.state.baseUrl : undefined;
+    await this.stop();
+    if (attachUrl) await this.attach(attachUrl);
+    else await this.start();
+  }
+
+  async reload(): Promise<void> {
+    const client = this.gateway;
+    if (!client) {
+      void vscode.window.showInformationMessage("The gateway isn't running.");
+      return;
+    }
+    try {
+      await client.reload();
+      await this.refreshConfig();
+      vscode.window.setStatusBarMessage("$(check) APIM Local: configuration reloaded", 3000);
+    } catch (err) {
+      void vscode.window.showErrorMessage(`Couldn't reload the configuration: ${message(err)}`);
+    }
+  }
+
+  private onUnexpectedExit(runner: Runner, info: ExitInfo): void {
+    if (this.runner !== runner) return;
+    this.events?.close();
+    this.events = undefined;
+    this.runner = undefined;
+    this.client = undefined;
+    const text = `The gateway stopped unexpectedly${info.code != null ? ` (exit code ${info.code})` : ""}.`;
+    this.setState({ status: "error", live: false, message: text, baseUrl: undefined, port: undefined });
+    this.log(text);
+    const last = info.lastLines.slice(-5).join("\n");
+    void vscode.window.showErrorMessage(text, { detail: last || undefined, modal: false }, "Restart", "Show Output").then(choice => {
+      if (choice === "Restart") void this.start();
+      if (choice === "Show Output") this.output.show(true);
+    });
+  }
+
+  private fail(mode: Mode, text: string, notify = true, lastLines: string[] = []): void {
+    this.log(text);
+    this.setState({ status: "error", mode, message: text, live: false });
+    if (!notify) return;
+    void vscode.window.showErrorMessage(text, { detail: lastLines.slice(-5).join("\n") || undefined }, "Show Output").then(choice => {
+      if (choice === "Show Output") this.output.show(true);
+    });
+  }
+
+  async dispose(): Promise<void> {
+    await this.stop().catch(() => undefined);
+    this.changed.dispose();
+  }
+}
+
+function secretName(url: string): string {
+  return `apimLocal.managementKey:${url}`;
+}
+
+function message(err: unknown): string {
+  if (err instanceof GatewayNotFoundError || err instanceof StartError || err instanceof Error) return err.message;
+  return String(err);
+}

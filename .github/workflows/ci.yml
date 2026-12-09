@@ -43,3 +43,54 @@ jobs:
           done
           cat gateway.log
           exit 1
+
+  extension:
+    name: extension (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: extension
+    env:
+      APIM_LOCAL_GATEWAY: ${{ github.workspace }}/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - name: Build the gateway
+        working-directory: .
+        run: dotnet build src/ApimLocal.Gateway/ApimLocal.Gateway.csproj --configuration Debug
+      - name: Build the gateway image
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          docker build --tag apim-local:ci .
+          echo "APIM_LOCAL_DOCKER_IMAGE=apim-local:ci" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Integration tests
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:integration
+      - name: Integration tests
+        if: runner.os != 'Linux'
+        run: npm run test:integration
+      - name: Package
+        run: npx vsce package --no-dependencies
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: vsix
+          path: extension/*.vsix
