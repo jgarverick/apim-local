@@ -59,6 +59,30 @@ public static class ManagementEndpoints
             });
         });
 
+        // Every compiled expression, with its policy location and its generated method, for breakpoints and navigation.
+        app.MapGet("/_local/api/expressions", (ConfigStore store) =>
+        {
+            var assembly = store.Current.Expressions;
+            var sources = store.ResolveSources();
+            return Json(new JObject
+            {
+                ["generation"] = assembly?.Generation,
+                ["expressions"] = new JArray((assembly?.Expressions ?? Array.Empty<ExpressionInfo>()).Select(e => new JObject
+                {
+                    ["location"] = e.Location,
+                    ["file"] = e.SourceFile,
+                    ["path"] = Path.IsPathRooted(e.SourceFile) ? e.SourceFile : Path.GetFullPath(Path.Combine(sources.ArtifactsRoot, e.SourceFile)),
+                    ["line"] = e.SourceLine,
+                    ["section"] = e.Section,
+                    ["policy"] = e.Policy,
+                    ["generatedFile"] = e.GeneratedFile,
+                    ["generatedLine"] = e.GeneratedLine,
+                    ["method"] = e.Method,
+                    ["isBlock"] = e.IsBlock,
+                })),
+            });
+        });
+
         // Clean stop. The response goes out first, then the host shuts down, which finishes in-flight requests.
         app.MapPost("/_local/api/shutdown", (HttpContext http, IHostApplicationLifetime lifetime, ILoggerFactory loggers) =>
         {
