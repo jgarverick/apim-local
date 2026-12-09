@@ -11,9 +11,12 @@ netcoredbg binds a source file to the first module that contains it and doesn't 
 module with the same file within one session, so the test starts a new debugger session after the
 reload. Visual Studio and the VS Code C# debugger rebind breakpoints when a module loads.
 
+With --mapping policy, the test sets breakpoints in the policy XML instead, for a gateway running
+with Gateway:ExpressionSourceMapping=policy.
+
 Requires the sample configuration, Python 3.9+, and no third-party packages.
 
-  python3 scripts/debug-test.py --netcoredbg /path/to/netcoredbg --pid <gateway process id>
+  python3 scripts/debug-test.py --netcoredbg /path/to/netcoredbg --pid <gateway process id> [--mapping policy]
 
 Run it from the repository root. The gateway must be running with Gateway:DebugExpressions=true
 (the default) so locals aren't optimized away.
@@ -150,11 +153,17 @@ def main():
     ap.add_argument("--pid", type=int, required=True, help="Process ID of the running gateway")
     ap.add_argument("--base-url", default="http://localhost:8080")
     ap.add_argument("--generated", default=str(ROOT / ".apim-local/generated"), help="Generated expression sources folder")
+    ap.add_argument("--mapping", choices=["generated", "policy"], default="generated",
+                    help="Where breakpoints go: the generated .g.cs files, or the policy XML (Gateway:ExpressionSourceMapping=policy)")
     args = ap.parse_args()
 
     base = args.base_url
     generated = pathlib.Path(args.generated)
-    op_file = generated / "apis/shop/operations/get-order.g.cs"
+    policy_mode = args.mapping == "policy"
+    # The file breakpoints go in, and the text that identifies each breakpoint line in it.
+    op_file = POLICY if policy_mode else generated / "apis/shop/operations/get-order.g.cs"
+    set_var_text = 'value="@(context.Request.MatchedParameters["orderId"])"' if policy_mode else 'return context.Request.MatchedParameters["orderId"]'
+    print(f"Breakpoints go in {op_file.relative_to(ROOT) if policy_mode else op_file}")
     token = json.loads(http(base, "/_local/token?sub=debug-test", {})[1])["access_token"]
     headers = {"Ocp-Apim-Subscription-Key": "local-dev-key", "Authorization": "Bearer " + token}
     original_policy = POLICY.read_text()
@@ -164,7 +173,7 @@ def main():
     try:
 
         # 1. Breakpoints in two generated methods: a one-line @(...) and a multi-line @{...} block.
-        set_var_line = find_line(op_file, 'return context.Request.MatchedParameters["orderId"]')
+        set_var_line = find_line(op_file, set_var_text)
         # Break on the line after "var jwt = ..." so both block locals are assigned.
         body_line = find_line(op_file, "var jwt = (Jwt)context.Variables")
         bps = dap.request("setBreakpoints", {"source": {"path": str(op_file)}, "breakpoints": [{"line": set_var_line}, {"line": body_line + 1}]})["breakpoints"]
@@ -182,7 +191,7 @@ def main():
         # 2. Hit the @(...) expression and inspect context.
         thread_id, frame, holder, t = hit_breakpoint(dap, base, headers, "/shop/orders/42", "set-variable expression")
         check("top frame is the generated method", frame["name"].endswith("Line9_SetVariable(ApimLocal.Context.GatewayContext context)") or "Line9_SetVariable" in frame["name"], frame["name"])
-        check("frame maps to the generated source", frame.get("source", {}).get("path") == str(op_file) and frame["line"] == set_var_line,
+        check(f"frame maps to the {'policy' if policy_mode else 'generated'} source", frame.get("source", {}).get("path") == str(op_file) and frame["line"] == set_var_line,
               f"{pathlib.Path(frame.get('source', {}).get('path', '?')).name}:{frame.get('line')}")
         scopes = dap.request("scopes", {"frameId": frame["id"]})["scopes"]
         names = [v["name"] for s in scopes for v in dap.request("variables", {"variablesReference": s["variablesReference"]})["variables"]]
