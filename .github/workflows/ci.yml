@@ -87,6 +87,12 @@ jobs:
       - name: Integration tests
         if: runner.os != 'Linux'
         run: npm run test:integration
+      - name: Debugging tests
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:debug
+      - name: Debugging tests
+        if: runner.os != 'Linux'
+        run: npm run test:debug
       - name: UI tests
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1920x1200x24" npm run test:ui

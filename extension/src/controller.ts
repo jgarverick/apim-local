@@ -57,6 +57,12 @@ export class GatewayController implements vscode.Disposable {
   readonly onDidChangeRequests = this.requestsChanged.event;
   static readonly MAX_REQUESTS = 500;
 
+  /** The running gateway's connection: its URL, key, process, and container. */
+  connection?: Connection;
+
+  /** Called before the gateway stops, so a debug session can detach first. */
+  beforeStop?: () => Promise<void>;
+
   /** Where the gateway's artifacts and generated sources are on this machine, for opening files. */
   artifactsRoot?: string;
   generatedRoot?: string;
@@ -124,6 +130,7 @@ export class GatewayController implements vscode.Disposable {
       autoStart: c.get("autoStart", false),
       generatedPath: c.get("generatedPath", "${workspaceFolder}/.apim-local/generated"),
       debugExpressions: c.get("debugExpressions", true),
+      expressionSourceMapping: c.get<"policy" | "generated">("expressionSourceMapping", "policy"),
       env: c.get<Record<string, string>>("env", {}),
       local: { gateway: c.get("local.gateway", "tool"), dotnetPath: c.get("local.dotnetPath", "dotnet") },
       docker: { image: c.get("docker.image", "ghcr.io/jgarverick/apim-local:latest"), composeFile: c.get("docker.composeFile", ""), service: c.get("docker.service", "apim-local") },
@@ -246,6 +253,7 @@ export class GatewayController implements vscode.Disposable {
     if (!check.ok) throw new Error(check.message);
 
     this.client = client;
+    this.connection = connection;
     this.resolveRoots(info);
     const config = await client.config().catch(() => undefined);
     this.events?.close();
@@ -302,6 +310,7 @@ export class GatewayController implements vscode.Disposable {
     const runner = this.runner;
     if (!runner || this.state.status === "stopping") return;
     this.setState({ status: "stopping" });
+    await this.beforeStop?.().catch(() => undefined);
     this.events?.close();
     this.events = undefined;
     try {
@@ -310,6 +319,7 @@ export class GatewayController implements vscode.Disposable {
     } finally {
       this.runner = undefined;
       this.client = undefined;
+      this.connection = undefined;
       this.setState({ status: "stopped", live: false, baseUrl: undefined, port: undefined, info: undefined, errorCount: 0 });
       this.setConfig(undefined);
       this.setRequests([]);

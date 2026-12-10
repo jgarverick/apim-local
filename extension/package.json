@@ -2,7 +2,7 @@
   "name": "apim-local",
   "displayName": "APIM Local",
   "description": "Run, inspect, and debug a local Azure API Management gateway built from your APIOps artifacts.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "preview": true,
   "publisher": "jgarverick",
   "author": "Josh Garverick",
@@ -79,6 +79,13 @@
         "title": "Attach to a Running Gateway",
         "category": "APIM Local",
         "icon": "$(plug)"
+      },
+      {
+        "command": "apimLocal.debug",
+        "title": "Debug Gateway",
+        "category": "APIM Local",
+        "icon": "$(debug-alt)",
+        "enablement": "isWorkspaceTrusted || apimLocal.running"
       },
       {
         "command": "apimLocal.reload",
@@ -269,6 +276,11 @@
           "group": "navigation@1"
         },
         {
+          "command": "apimLocal.debug",
+          "when": "view == apimLocal.gateway",
+          "group": "navigation@0"
+        },
+        {
           "command": "apimLocal.openControlSurface",
           "when": "view == apimLocal.gateway && apimLocal.running",
           "group": "navigation@1"
@@ -450,6 +462,20 @@
           "scope": "resource",
           "description": "Compile policy expressions without optimizations, so the debugger shows every local."
         },
+        "apimLocal.expressionSourceMapping": {
+          "type": "string",
+          "enum": [
+            "policy",
+            "generated"
+          ],
+          "enumDescriptions": [
+            "Set breakpoints in the policy XML files. The debugger steps through the policy file.",
+            "Set breakpoints in the generated .g.cs files."
+          ],
+          "default": "policy",
+          "scope": "resource",
+          "markdownDescription": "Where the debugger shows policy expression code, for gateways the extension starts. Applies the next time the gateway starts."
+        },
         "apimLocal.env": {
           "type": "object",
           "additionalProperties": {
@@ -542,6 +568,11 @@
         "when": "!apimLocal.running && !isWorkspaceTrusted",
         "contents": "Starting a gateway needs a trusted workspace, because it runs policy expressions from it. You can still attach to a gateway that's already running.\n[Attach to a Running Gateway](command:apimLocal.attach)\n[Manage Workspace Trust](command:workbench.trust.manage)"
       }
+    ],
+    "breakpoints": [
+      {
+        "language": "xml"
+      }
     ]
   },
   "scripts": {
@@ -551,11 +582,12 @@
     "lint": "eslint src",
     "compile-tests": "tsc -p . --outDir out && tsc -p tsconfig.ui.json --outDir out",
     "test": "npm run compile-tests && mocha",
-    "test:integration": "npm run build && npm run compile-tests && vscode-test",
+    "test:integration": "npm run build && npm run compile-tests && vscode-test --label integration",
     "package": "vsce package --no-dependencies",
     "screenshots": "node scripts/screenshots.mjs",
     "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
-    "test:ui": "npm run build && npm run compile-tests && mocha --config .mocharc-ui.json"
+    "test:ui": "npm run build && npm run compile-tests && mocha --config .mocharc-ui.json",
+    "test:debug": "npm run build && npm run compile-tests && vscode-test --label debug"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

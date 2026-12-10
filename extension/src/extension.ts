@@ -5,6 +5,7 @@ import { operationPolicyCandidates } from "./core/operations";
 import { RequestDetail, RequestSummary, toCurl, toHttpFile } from "./core/requests";
 import { resolveArtifactPath, samePath } from "./core/sources";
 import { SendRequestArgs, mintToken, sendRequest } from "./commands/send";
+import { GatewayDebugger } from "./debug/debugger";
 import { EffectivePolicyProvider, POLICY_SCHEME, effectivePolicyUri } from "./editors/effectivePolicy";
 import { RequestDetailPanel, replay } from "./editors/requestDetail";
 import { Problems } from "./problems";
@@ -22,6 +23,7 @@ export interface ApimLocalApi {
   views: { gateway: GatewayView; apis: ApisView; requests: RequestsView; policies: PoliciesView };
   effectivePolicies: EffectivePolicyProvider;
   problems: Problems;
+  debugger: GatewayDebugger;
 }
 
 let controller: GatewayController | undefined;
@@ -41,6 +43,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
   policiesView.attach(policiesTree);
   const effectivePolicies = new EffectivePolicyProvider(c);
   const problems = new Problems(c);
+  const gatewayDebugger = new GatewayDebugger(c, context.globalStorageUri);
 
   /** The operation from a tree item or command argument, with a picker as the fallback. */
   const operationFrom = async (node?: ApisNode): Promise<ApisNode | undefined> => {
@@ -60,7 +63,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
   context.subscriptions.push(
     output,
     new StatusBar(c),
-    gatewayView, apisView, requestsView, policiesView, requestsTree, policiesTree, effectivePolicies, problems,
+    gatewayView, apisView, requestsView, policiesView, requestsTree, policiesTree, effectivePolicies, problems, gatewayDebugger,
     vscode.window.registerTreeDataProvider("apimLocal.gateway", gatewayView),
     vscode.window.registerTreeDataProvider("apimLocal.apis", apisView),
     vscode.workspace.registerTextDocumentContentProvider(POLICY_SCHEME, effectivePolicies),
@@ -71,6 +74,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
     vscode.commands.registerCommand("apimLocal.restart", () => c.restart()),
     vscode.commands.registerCommand("apimLocal.attach", (url?: string) => c.attach(typeof url === "string" ? url : undefined)),
     vscode.commands.registerCommand("apimLocal.reload", () => c.reload()),
+    vscode.commands.registerCommand("apimLocal.debug", () => gatewayDebugger.debug()),
     vscode.commands.registerCommand("apimLocal.openControlSurface", async () => {
       if (c.current.status !== "running") {
         const choice = await vscode.window.showInformationMessage("The gateway isn't running. Start it?", "Start");
@@ -172,7 +176,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
   );
 
   if (c.readSettings()?.autoStart && vscode.workspace.isTrusted) void c.start();
-  return { controller: c, views: { gateway: gatewayView, apis: apisView, requests: requestsView, policies: policiesView }, effectivePolicies, problems };
+  return { controller: c, views: { gateway: gatewayView, apis: apisView, requests: requestsView, policies: policiesView }, effectivePolicies, problems, debugger: gatewayDebugger };
 }
 
 export async function deactivate(): Promise<void> {

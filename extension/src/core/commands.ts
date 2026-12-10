@@ -30,7 +30,7 @@ export function gatewayArgs(s: ResolvedSettings, port: number): string[] {
 }
 
 export function gatewayEnv(s: ResolvedSettings, key: string): Record<string, string> {
-  return { ...s.env, [KEY_ENV]: key, Gateway__DebugExpressions: String(s.debugExpressions) };
+  return { ...s.env, [KEY_ENV]: key, Gateway__DebugExpressions: String(s.debugExpressions), Gateway__ExpressionSourceMapping: s.expressionSourceMapping ?? "policy" };
 }
 
 export interface ToolLookup {
@@ -92,14 +92,40 @@ export function containerName(workspaceFolder: string): string {
   return `apim-local-${hash}`;
 }
 
+/** Where the container sees the workspace's files. */
+export interface ContainerPaths {
+  artifacts: string;
+  generated: string;
+  localSettings: string;
+  overrides: string;
+}
+
+/**
+ * On macOS and Linux, the container sees each file at its own absolute path, so the gateway reports
+ * and compiles your real paths: the debugger matches breakpoints exactly, with no source map. Windows
+ * paths can't exist in a Linux container, so there the files go under /config and /settings.
+ */
+export function containerPaths(s: ResolvedSettings, platform = process.platform): ContainerPaths {
+  if (platform === "win32") {
+    return { artifacts: "/config", generated: "/apim-local/generated", localSettings: "/settings/apim-local.yaml", overrides: "/settings/overrides.yaml" };
+  }
+  return { artifacts: s.artifactsPath, generated: s.generatedPath, localSettings: s.localSettingsPath, overrides: s.overridesPath };
+}
+
+/** A read-only or read-write bind mount, with --mount so paths with colons work. */
+function mount(source: string, target: string, readonly: boolean): string[] {
+  return ["--mount", `type=bind,source=${source},target=${target}${readonly ? ",readonly" : ""}`];
+}
+
 /**
  * The `docker run` arguments: artifacts read-only at /config, local settings and overrides read-only
  * under /settings, the generated folder read-write so sources land in the workspace, the port on
  * 127.0.0.1 only (port 0 lets Docker choose), and host.docker.internal mapped to the host. On Linux it
  * runs as your user; pass user "" to run as the image's own user.
  */
-export function dockerRunArgs(s: ResolvedSettings, port: number, key: string, user = hostUser()): string[] {
-  const env = dockerRunEnv(s, key);
+export function dockerRunArgs(s: ResolvedSettings, port: number, key: string, user = hostUser(), platform = process.platform): string[] {
+  const env = dockerRunEnv(s, key, platform);
+  const paths = containerPaths(s, platform);
   const args = [
     "run", "--detach", "--rm",
     "--name", containerName(s.workspaceFolder),
@@ -107,11 +133,11 @@ export function dockerRunArgs(s: ResolvedSettings, port: number, key: string, us
     "--add-host", "host.docker.internal:host-gateway",
     // On Linux, run as your user, so generated sources in the workspace aren't owned by root.
     ...(user ? ["--user", user] : []),
-    "--volume", `${s.artifactsPath}:/config:ro`,
-    "--volume", `${s.generatedPath}:/apim-local/generated`,
+    ...mount(s.artifactsPath, paths.artifacts, true),
+    ...mount(s.generatedPath, paths.generated, false),
   ];
-  if (s.localSettingsPath) args.push("--volume", `${s.localSettingsPath}:/settings/apim-local.yaml:ro`);
-  if (s.overridesPath) args.push("--volume", `${s.overridesPath}:/settings/overrides.yaml:ro`);
+  if (s.localSettingsPath) args.push(...mount(s.localSettingsPath, paths.localSettings, true));
+  if (s.overridesPath) args.push(...mount(s.overridesPath, paths.overrides, true));
   // Pass values through the environment of the docker process (-e NAME), so the key isn't in the command line.
   for (const name of Object.keys(env).sort()) args.push("--env", name);
   args.push(s.docker.image);
@@ -125,15 +151,18 @@ export function hostUser(platform = process.platform): string | undefined {
 }
 
 /** The environment for the docker process that `dockerRunArgs` reads with `--env NAME`. */
-export function dockerRunEnv(s: ResolvedSettings, key: string): Record<string, string> {
+export function dockerRunEnv(s: ResolvedSettings, key: string, platform = process.platform): Record<string, string> {
+  const paths = containerPaths(s, platform);
   const env: Record<string, string> = {
     ...s.env,
     [KEY_ENV]: key,
     Gateway__DebugExpressions: String(s.debugExpressions),
-    Gateway__GeneratedPath: "/apim-local/generated",
+    Gateway__ExpressionSourceMapping: s.expressionSourceMapping ?? "policy",
+    Gateway__ConfigPath: paths.artifacts,
+    Gateway__GeneratedPath: paths.generated,
   };
-  if (s.localSettingsPath) env.Gateway__LocalSettingsPath = "/settings/apim-local.yaml";
-  if (s.overridesPath) env.Gateway__OverridesPath = "/settings/overrides.yaml";
+  if (s.localSettingsPath) env.Gateway__LocalSettingsPath = paths.localSettings;
+  if (s.overridesPath) env.Gateway__OverridesPath = paths.overrides;
   return env;
 }
 

@@ -14,6 +14,8 @@ export interface RawSettings {
   autoStart: boolean;
   generatedPath: string;
   debugExpressions: boolean;
+  /** Where the debugger shows expression code: the policy XML, or the generated .g.cs files. */
+  expressionSourceMapping: "policy" | "generated";
   env: Record<string, string>;
   local: { gateway: string; dotnetPath: string };
   docker: { image: string; composeFile: string; service: string };

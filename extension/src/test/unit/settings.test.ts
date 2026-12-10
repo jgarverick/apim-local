@@ -9,7 +9,7 @@ import {
 export function rawSettings(patch: Partial<RawSettings> = {}): RawSettings {
   return {
     mode: "local", artifactsPath: "", localSettingsPath: "", overridesPath: "", port: 8080, autoStart: false,
-    generatedPath: "${workspaceFolder}/.apim-local/generated", debugExpressions: true, env: {},
+    generatedPath: "${workspaceFolder}/.apim-local/generated", debugExpressions: true, expressionSourceMapping: "policy", env: {},
     local: { gateway: "tool", dotnetPath: "dotnet" },
     docker: { image: "ghcr.io/jgarverick/apim-local:latest", composeFile: "", service: "apim-local" },
     attach: { url: "http://127.0.0.1:8080" },

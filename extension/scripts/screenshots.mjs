@@ -24,10 +24,14 @@ const workspace = path.resolve(arg("workspace", ""));
 const theme = arg("theme", "dark");
 const out = path.resolve(arg("out", path.join(root, "docs/images")));
 const vsix = arg("vsix") && path.resolve(arg("vsix"));
+// --debug also installs the C# extension and captures the debugger stopped in a policy file.
+const debugShots = process.argv.includes("--debug");
 if (!fs.existsSync(path.join(workspace, "artifacts"))) throw new Error("Pass --workspace, a folder with an artifacts folder.");
 
 const testDir = path.join(extension, ".vscode-test");
-const build = fs.readdirSync(testDir).find(d => d.startsWith("vscode-"));
+// The newest build, when the tests have downloaded more than one.
+const build = fs.readdirSync(testDir).filter(d => d.startsWith("vscode-"))
+  .sort((x, y) => y.localeCompare(x, undefined, { numeric: true }))[0];
 if (!build) throw new Error("Run the extension's integration tests once so VS Code is downloaded.");
 const executable = process.platform === "darwin"
   ? path.join(testDir, build, "Visual Studio Code.app/Contents/MacOS/Electron")
@@ -55,6 +59,7 @@ const extensionsDir = path.join(userDir, "extensions");
 if (vsix) {
   const cli = process.platform === "win32" ? path.join(testDir, build, "bin", "code.cmd") : path.join(testDir, build, "bin", "code");
   execFileSync(cli, ["--install-extension", vsix, "--force", `--extensions-dir=${extensionsDir}`, `--user-data-dir=${userDir}`], { stdio: "inherit" });
+  if (debugShots) execFileSync(cli, ["--install-extension", "ms-dotnettools.csharp", `--extensions-dir=${extensionsDir}`, `--user-data-dir=${userDir}`], { stdio: "inherit" });
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -70,6 +75,7 @@ const app = await electron.launch({
     ...(vsix ? [] : [`--extensionDevelopmentPath=${extension}`]),
     `--user-data-dir=${userDir}`,
     `--extensions-dir=${extensionsDir}`,
+    ...(process.env.APIM_LOCAL_SHOTS_TRACE ? ["--log=trace"] : []),
     "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", "--force-device-scale-factor=2",
     workspace,
   ],
@@ -204,6 +210,52 @@ try {
   fs.writeFileSync(policyFile, original);
 }
 await sleep(2500);
+
+// 9. Debugging: a breakpoint on the policy's expression line, stopped with its values.
+if (debugShots) try {
+  await page.locator(".tabs-container .tab", { hasText: "policy.xml" }).first().click();
+  const line = fs.readFileSync(policyFile, "utf8").split(/\r?\n/).findIndex(l => l.includes('set-variable name="orderId"')) + 1;
+  await page.keyboard.press("Control+G");
+  await page.keyboard.type(String(line));
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("F9");
+  await runCommand("APIM Local: Debug Gateway");
+  // The C# extension's first start can take a while.
+  await page.waitForSelector(".debug-toolbar", { timeout: 90000 });
+  await sleep(2000);
+  await runCommand("APIM Local: Send Request");
+  // Wait for the operation picker, so the text doesn't land in the editor.
+  await page.locator(".quick-input-widget .monaco-list-row", { hasText: "/orders/{orderId}" }).first().waitFor({ timeout: 15000 });
+  await page.locator(".quick-input-widget input").fill("GET /orders/{orderId}");
+  await sleep(500);
+  await page.keyboard.press("Enter");
+  await page.locator(".quick-input-widget input").fill("42");
+  await page.keyboard.press("Enter");
+  await page.locator(".quick-input-widget .monaco-list-row", { hasText: "local-dev" }).first().click();
+  await page.locator(".quick-input-widget .monaco-list-row", { hasText: "Mint a dev token" }).first().click();
+  await page.waitForSelector(".debug-top-stack-frame-line", { timeout: 30000 });
+  await runCommand("View: Show Run and Debug");
+  await sleep(1500);
+  const locals = page.locator(".debug-variables .monaco-list-row", { hasText: "Locals" }).first();
+  if (await locals.getAttribute("aria-expanded") === "false") await locals.click();
+  // Evaluate the policy's expression in a clean Debug Console.
+  await runCommand("Debug Console: Focus on Debug Console View");
+  await sleep(500);
+  await page.keyboard.press("Control+L");
+  await sleep(300);
+  await page.keyboard.type('context.Request.MatchedParameters["orderId"]');
+  await page.keyboard.press("Enter");
+  await sleep(1500);
+  await shot("debugging");
+  await page.keyboard.press("F5");
+  await sleep(1500);
+} catch (err) {
+  await runCommand("Debug Console: Focus on Debug Console View").catch(() => undefined);
+  await runCommand("Notifications: Show Notifications").catch(() => undefined);
+  await sleep(1500);
+  await page.screenshot({ path: path.join(out, `debug-failure-${theme}.png`) });
+  throw err;
+}
 
 await runCommand("APIM Local: Stop Gateway");
 await waitForStatus("APIM Local");

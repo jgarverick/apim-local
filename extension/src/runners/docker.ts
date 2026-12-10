@@ -68,7 +68,7 @@ export class DockerRunner implements Runner {
       await this.removeContainer();
       throw err;
     }
-    return { baseUrl, key, description: this.compose ? `docker compose service ${s.docker.service}` : s.docker.image };
+    return { baseUrl, key, containerId: this.containerId, description: this.compose ? `docker compose service ${s.docker.service}` : s.docker.image };
   }
 
   /** Streams the container's logs and waits for the ready line, or for /_local/health to answer. */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (preview)
+
+- Debug policy expressions with **APIM Local: Debug Gateway**: set breakpoints in the policy XML,
+  including fragments, and the C# extension's debugger stops there, locally or in a container.
+  Breakpoints bind to the new code after a hot reload, in the same session.
+- In Docker mode, download Microsoft's .NET debugger (`vsdbg`) for the container's architecture and copy
+  it into the container on first use.
+- On macOS and Linux, mount workspace files in the container at their own paths.
+- Name tree items by their label and description for screen readers.
+
 ## 0.2.0 (preview)
 
 - Add the APIM Local view container with four views: Gateway (mode, URL, sources, expression
