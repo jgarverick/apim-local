@@ -161,6 +161,9 @@ describe("APIM Local in the VS Code UI", function () {
     await vs.showApimLocal();
     await vs.titleAction("Gateway", "Stop Gateway");
     await vs.page.locator(".welcome-view-content a", { hasText: "Start Gateway" }).waitFor({ timeout: 20000 });
-    assert.strictEqual(await vs.statusItem().getAttribute("aria-label"), "APIM Local");
+    // The view resets when the stop begins; the status bar settles once the process exits.
+    await vs.page.waitForFunction(
+      () => document.getElementById("jgarverick.apim-local.apimLocal.status")?.getAttribute("aria-label") === "APIM Local",
+      null, { timeout: 30000 });
   });
 });
