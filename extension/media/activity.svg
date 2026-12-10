@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+  <!-- The apim-local mark in one color: a gateway arch with a request passing through it. -->
+  <path d="M3.5 15.5H20.5" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+  <path d="M6 19L12 5L18 19" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12" cy="15.5" r="1.8" fill="currentColor" stroke="none"/>
+</svg>

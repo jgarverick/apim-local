@@ -2,7 +2,7 @@
   "name": "apim-local",
   "displayName": "APIM Local",
   "description": "Run, inspect, and debug a local Azure API Management gateway built from your APIOps artifacts.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "preview": true,
   "publisher": "jgarverick",
   "author": "Josh Garverick",
@@ -107,6 +107,88 @@
         "command": "apimLocal.clearManagementKey",
         "title": "Forget the Attach Management Key",
         "category": "APIM Local"
+      },
+      {
+        "command": "apimLocal.openEffectivePolicy",
+        "title": "Open Effective Policy",
+        "category": "APIM Local",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "apimLocal.openPolicyFile",
+        "title": "Open Policy File",
+        "category": "APIM Local",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "apimLocal.openGeneratedCode",
+        "title": "Open Generated Code",
+        "category": "APIM Local",
+        "icon": "$(code)"
+      },
+      {
+        "command": "apimLocal.sendRequest",
+        "title": "Send Request",
+        "category": "APIM Local",
+        "icon": "$(send)"
+      },
+      {
+        "command": "apimLocal.mintToken",
+        "title": "Mint a Dev Token",
+        "category": "APIM Local",
+        "icon": "$(key)"
+      },
+      {
+        "command": "apimLocal.resetRateLimits",
+        "title": "Reset Rate Limits",
+        "category": "APIM Local",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "apimLocal.copyKey",
+        "title": "Copy Key",
+        "category": "APIM Local",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "apimLocal.openRequest",
+        "title": "Open Request",
+        "category": "APIM Local",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "apimLocal.replayRequest",
+        "title": "Replay Request",
+        "category": "APIM Local",
+        "icon": "$(debug-rerun)"
+      },
+      {
+        "command": "apimLocal.copyRequestAsCurl",
+        "title": "Copy as curl",
+        "category": "APIM Local"
+      },
+      {
+        "command": "apimLocal.copyRequestAsHttp",
+        "title": "Copy as .http Request",
+        "category": "APIM Local"
+      },
+      {
+        "command": "apimLocal.filterRequests",
+        "title": "Filter Requests",
+        "category": "APIM Local",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "apimLocal.clearRequestFilter",
+        "title": "Clear Filter",
+        "category": "APIM Local",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "apimLocal.clearRequests",
+        "title": "Clear Requests",
+        "category": "APIM Local",
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -114,6 +196,194 @@
         {
           "command": "apimLocal.showActions",
           "when": "false"
+        },
+        {
+          "command": "apimLocal.copyKey",
+          "when": "false"
+        },
+        {
+          "command": "apimLocal.openRequest",
+          "when": "false"
+        },
+        {
+          "command": "apimLocal.replayRequest",
+          "when": "false"
+        },
+        {
+          "command": "apimLocal.copyRequestAsCurl",
+          "when": "false"
+        },
+        {
+          "command": "apimLocal.copyRequestAsHttp",
+          "when": "false"
+        },
+        {
+          "command": "apimLocal.clearRequestFilter",
+          "when": "false"
+        },
+        {
+          "command": "apimLocal.openEffectivePolicy",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.openPolicyFile",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.openGeneratedCode",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.sendRequest",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.mintToken",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.resetRateLimits",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.filterRequests",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.clearRequests",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.reload",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.openControlSurface",
+          "when": "apimLocal.running"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "apimLocal.start",
+          "when": "view == apimLocal.gateway && !apimLocal.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "apimLocal.openControlSurface",
+          "when": "view == apimLocal.gateway && apimLocal.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "apimLocal.reload",
+          "when": "view == apimLocal.gateway && apimLocal.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "apimLocal.restart",
+          "when": "view == apimLocal.gateway && apimLocal.running",
+          "group": "navigation@3"
+        },
+        {
+          "command": "apimLocal.stop",
+          "when": "view == apimLocal.gateway && apimLocal.running",
+          "group": "navigation@4"
+        },
+        {
+          "command": "apimLocal.mintToken",
+          "when": "view == apimLocal.gateway && apimLocal.running",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "apimLocal.resetRateLimits",
+          "when": "view == apimLocal.gateway && apimLocal.running",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "apimLocal.showOutput",
+          "when": "view == apimLocal.gateway",
+          "group": "1_actions@3"
+        },
+        {
+          "command": "apimLocal.sendRequest",
+          "when": "view == apimLocal.apis",
+          "group": "navigation@1"
+        },
+        {
+          "command": "apimLocal.filterRequests",
+          "when": "view == apimLocal.requests && !apimLocal.requestsFiltered",
+          "group": "navigation@1"
+        },
+        {
+          "command": "apimLocal.clearRequestFilter",
+          "when": "view == apimLocal.requests && apimLocal.requestsFiltered",
+          "group": "navigation@1"
+        },
+        {
+          "command": "apimLocal.clearRequests",
+          "when": "view == apimLocal.requests",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "apimLocal.copyKey",
+          "when": "view == apimLocal.gateway && viewItem == subscription",
+          "group": "inline"
+        },
+        {
+          "command": "apimLocal.copyKey",
+          "when": "view == apimLocal.gateway && viewItem == subscription",
+          "group": "1_copy"
+        },
+        {
+          "command": "apimLocal.sendRequest",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "inline@1"
+        },
+        {
+          "command": "apimLocal.openEffectivePolicy",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "1_open@1"
+        },
+        {
+          "command": "apimLocal.openPolicyFile",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "1_open@2"
+        },
+        {
+          "command": "apimLocal.openGeneratedCode",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "1_open@3"
+        },
+        {
+          "command": "apimLocal.sendRequest",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "2_send@1"
+        },
+        {
+          "command": "apimLocal.replayRequest",
+          "when": "view == apimLocal.requests && viewItem == request",
+          "group": "inline@1"
+        },
+        {
+          "command": "apimLocal.openRequest",
+          "when": "view == apimLocal.requests && viewItem == request",
+          "group": "1_open@1"
+        },
+        {
+          "command": "apimLocal.replayRequest",
+          "when": "view == apimLocal.requests && viewItem == request",
+          "group": "2_send@1"
+        },
+        {
+          "command": "apimLocal.copyRequestAsCurl",
+          "when": "view == apimLocal.requests && viewItem == request",
+          "group": "3_copy@1"
+        },
+        {
+          "command": "apimLocal.copyRequestAsHttp",
+          "when": "view == apimLocal.requests && viewItem == request",
+          "group": "3_copy@2"
         }
       ]
     },
@@ -226,7 +496,53 @@
           "description": "The gateway to attach to."
         }
       }
-    }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "apimLocal",
+          "title": "APIM Local",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "apimLocal": [
+        {
+          "id": "apimLocal.gateway",
+          "name": "Gateway",
+          "icon": "media/activity.svg"
+        },
+        {
+          "id": "apimLocal.apis",
+          "name": "APIs",
+          "when": "apimLocal.running"
+        },
+        {
+          "id": "apimLocal.requests",
+          "name": "Requests",
+          "when": "apimLocal.running"
+        },
+        {
+          "id": "apimLocal.policies",
+          "name": "Policies",
+          "when": "apimLocal.running",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "apimLocal.gateway",
+        "when": "!apimLocal.running && isWorkspaceTrusted",
+        "contents": "The gateway isn't running.\n[Start Gateway](command:apimLocal.start)\n[Attach to a Running Gateway](command:apimLocal.attach)\nTo choose local, Docker, or attach mode, change the [APIM Local settings](command:workbench.action.openSettings?%5B%22apimLocal%22%5D)."
+      },
+      {
+        "view": "apimLocal.gateway",
+        "when": "!apimLocal.running && !isWorkspaceTrusted",
+        "contents": "Starting a gateway needs a trusted workspace, because it runs policy expressions from it. You can still attach to a gateway that's already running.\n[Attach to a Running Gateway](command:apimLocal.attach)\n[Manage Workspace Trust](command:workbench.trust.manage)"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

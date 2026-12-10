@@ -10,8 +10,9 @@ APIM policies locally, with hot reload and debuggable policy expressions.
 ![The control surface in an editor panel, with the gateway running in the status bar](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-control-surface-dark.png)
 
 > [!NOTE]
-> This is a preview. It covers running and connecting to the gateway. Native views for APIs and
-> requests, Problems integration, and debugging land in later releases.
+> This is a preview. It covers running and connecting to the gateway, the APIM Local views, effective
+> policies, request details, and Problems. Debugging policy expressions from VS Code lands in a later
+> release.
 
 ## Requirements
 
@@ -32,6 +33,51 @@ You need one of these, depending on the mode:
 
 If a gateway is already running on the configured port, for example one you started from a terminal,
 the extension offers to attach to it instead of starting another.
+
+## Views
+
+Select **APIM Local** in the activity bar for four views of the running gateway:
+
+| View | Shows | Actions |
+| --- | --- | --- |
+| **Gateway** | Mode and URL, sources, the expression generation, and subscriptions with their keys | Start, stop, restart, reload, open the control surface, copy a key, mint a dev token, reset rate limits |
+| **APIs** | Each API with its route, revision, and version, then its operations as `GET /orders/{orderId}`, then their products | Open the effective policy, the policy file, or the generated code, and send a request |
+| **Requests** | The live request feed, newest first: status, method, path, API, operation, time | Filter by text or status class (`4xx`), open a request's detail, replay it, copy it as curl or as a `.http` request |
+| **Policies** | Every policy statement in the configuration, with a checkbox each | Turn a policy off until the gateway restarts, the same as the control surface's **Controls** |
+
+![The APIM Local views next to an operation's effective policy](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-effective-policy-dark.png)
+
+### Effective policies
+
+Select an operation in the **APIs** view to open its effective policy: the merged XML after `<base />`,
+fragments, and named values, as a read-only document. Each line shows the file and line it came from,
+color-coded by scope (global, product, API, operation, or fragment). Use **Go to Definition** (F12) on a
+line to open its source. Open documents refresh when the gateway reloads. Under an operation, select a
+product for the effective policy with that product.
+
+### Request details
+
+Select a request in the **Requests** view for its detail: the policy trace, with each statement's
+section, source, and timing, and the four stages (client request, backend request, backend response,
+and client response). Headers that policies added, changed, or removed are marked. Source labels and
+file locations in errors open in the editor.
+
+![A request's detail, with its policy trace](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-request-detail-dark.png)
+
+### Problems
+
+The gateway's load errors and warnings appear in the **Problems** panel at the policy file and line. A
+compile error in a policy expression links to the expression in the generated code. The gateway reloads
+when you save, so fixing a problem and saving clears it.
+
+![A compile error in a policy expression, in Problems](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-problems-dark.png)
+
+### Send requests
+
+**APIM Local: Send Request**, or the send button on an operation, asks for the operation's template
+parameters, a subscription key, and whether to mint a dev token, and for a body when the method takes
+one. It adds the API's version in the header or query string the API is versioned by, then opens the
+request's detail. **APIM Local: Mint a Dev Token** copies a token with the subject and roles you enter.
 
 ## Modes
 
@@ -78,9 +124,11 @@ Paths can use `${workspaceFolder}`, `${userHome}`, and `${env:NAME}`.
 
 ## Commands
 
-All commands are under **APIM Local** in the Command Palette: **Start Gateway**, **Stop Gateway**,
-**Restart Gateway**, **Attach to a Running Gateway**, **Reload Configuration**, **Open Control
-Surface**, **Show Output**, and **Forget the Attach Management Key**.
+All commands are under **APIM Local** in the Command Palette, including **Start Gateway**, **Stop
+Gateway**, **Restart Gateway**, **Attach to a Running Gateway**, **Reload Configuration**, **Open Control
+Surface**, **Open Effective Policy**, **Open Policy File**, **Open Generated Code**, **Send Request**,
+**Mint a Dev Token**, **Reset Rate Limits**, **Show Output**, and **Forget the Attach Management Key**.
+Commands that need a running gateway appear only while it runs.
 
 ## Security
 
