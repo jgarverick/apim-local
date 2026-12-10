@@ -547,14 +547,15 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc -p . --noEmit",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.ui.json --noEmit",
     "lint": "eslint src",
-    "compile-tests": "tsc -p . --outDir out",
+    "compile-tests": "tsc -p . --outDir out && tsc -p tsconfig.ui.json --outDir out",
     "test": "npm run compile-tests && mocha",
     "test:integration": "npm run build && npm run compile-tests && vscode-test",
     "package": "vsce package --no-dependencies",
     "screenshots": "node scripts/screenshots.mjs",
-    "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production"
+    "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
+    "test:ui": "npm run build && npm run compile-tests && mocha --config .mocharc-ui.json"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

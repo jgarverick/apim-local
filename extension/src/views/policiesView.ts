@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { nameByContent } from "./a11y";
 import { GatewayController } from "../controller";
 
 /**
@@ -55,7 +56,7 @@ export class PoliciesView implements vscode.TreeDataProvider<string>, vscode.Dis
     item.tooltip = inSettings
       ? `${name} is turned off in apim-local.yaml (disabledPolicies).`
       : `Clear the checkbox to skip every ${name} statement until the gateway restarts, the same as the control surface's Controls.`;
-    return item;
+    return nameByContent(item);
   }
 
   private async onChecked(e: vscode.TreeCheckboxChangeEvent<string>): Promise<void> {

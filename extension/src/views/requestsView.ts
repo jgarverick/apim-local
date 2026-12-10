@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { nameByContent } from "./a11y";
 import { GatewayController } from "../controller";
 import { RequestSummary, matchesFilter } from "../core/requests";
 
@@ -68,7 +69,7 @@ export class RequestsView implements vscode.TreeDataProvider<RequestSummary>, vs
     ].filter(Boolean).join("\n\n"));
     item.contextValue = "request";
     item.command = { command: "apimLocal.openRequest", title: "Open Request", arguments: [r] };
-    return item;
+    return nameByContent(item);
   }
 
   dispose(): void {

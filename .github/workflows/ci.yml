@@ -87,6 +87,14 @@ jobs:
       - name: Integration tests
         if: runner.os != 'Linux'
         run: npm run test:integration
+      - name: UI tests
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" npm run test:ui
+      - uses: actions/upload-artifact@v4
+        if: failure() && runner.os == 'Linux'
+        with:
+          name: ui-test-screenshots
+          path: extension/test-results/ui/
       - name: Package
         run: npx vsce package --no-dependencies
       - uses: actions/upload-artifact@v4
