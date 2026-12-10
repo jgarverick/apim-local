@@ -332,7 +332,10 @@ permanently, add it to `disabledPolicies` in `apim-local.yaml`.
 
 The [APIM Local extension](extension/README.md) starts the gateway from VS Code as the .NET tool, a
 DLL, a project, or a container, or attaches to one that's already running. It shows the gateway's
-state in the status bar and opens the control surface in an editor panel.
+state in the status bar, and adds views for the gateway, APIs, live requests, and policy toggles.
+It opens effective policies as documents with each line's source, shows request details with the
+policy trace, puts load errors in Problems at the policy line, and opens the control surface in an
+editor panel.
 
 ![VS Code with the control surface in an editor panel and the gateway running in the status bar](docs/images/vscode-control-surface-dark.png)
 
@@ -353,7 +356,7 @@ for docs and posts. To capture them again after a UI change:
 
     ```bash
     npm run build && npx vsce package --no-dependencies
-    npm run screenshots -- --workspace /path/to/workspace --theme dark --vsix apim-local-0.1.0.vsix
+    npm run screenshots -- --workspace /path/to/workspace --theme dark --vsix apim-local-*.vsix
     ```
 
     Run it as a normal user, and under `xvfb-run` on Linux without a display.

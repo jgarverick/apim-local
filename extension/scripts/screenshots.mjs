@@ -9,7 +9,8 @@
 // a workspace with an artifacts folder and apim-local.yaml. The apim-local .NET tool must be on PATH.
 // Build first (npm run build). On Linux without a display, run it under xvfb-run. The flow: a gateway already running on port 8080 triggers the attach offer; then the
 // extension starts its own gateway and shows its output, sends sample traffic through the control
-// surface panel, and opens the status bar's actions.
+// surface panel, and opens the status bar's actions, an effective policy, a request's detail, and a
+// compile error in Problems.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -172,6 +173,37 @@ await status().click();
 await sleep(800);
 await shot("status-bar-actions");
 await page.keyboard.press("Escape");
+
+// 6. The APIM Local views, with an operation's effective policy and its source decorations.
+await runCommand("View: Show APIM Local");
+await sleep(1200);
+await runCommand("APIM Local: Open Effective Policy");
+await page.keyboard.type("GET /orders/{orderId}");
+await sleep(600);
+await page.keyboard.press("Enter");
+await sleep(2500);
+await shot("effective-policy");
+
+// 7. A request's detail, opened from the Requests view.
+await page.locator(".monaco-list-row", { hasText: "200 GET /shop/orders/42" }).first().click();
+await sleep(2500);
+await shot("request-detail");
+await page.locator(".tabs-container .tab", { hasText: "policy.xml" }).first().click();
+await sleep(500);
+
+// 8. A compile error in Problems, at the policy line. The gateway reloads on save.
+const policyFile = path.join(workspace, "artifacts", "apis", "shop", "operations", "get-order", "policy.xml");
+const original = fs.readFileSync(policyFile, "utf8");
+fs.writeFileSync(policyFile, original.replace('context.Request.MatchedParameters["orderId"]', "context.Request.MatchedParameter[\"orderId\"]"));
+try {
+  await sleep(4000);
+  await page.keyboard.press("Control+Shift+M");
+  await sleep(1500);
+  await shot("problems");
+} finally {
+  fs.writeFileSync(policyFile, original);
+}
+await sleep(2500);
 
 await runCommand("APIM Local: Stop Gateway");
 await waitForStatus("APIM Local");
