@@ -45,6 +45,19 @@ export function mapPrefix(file: string, from: string | undefined, to: string | u
   return path.join(to, ...rest);
 }
 
+/** Maps settings files from an extension-owned Docker gateway to their resolved host paths. */
+export function mapDockerSettingsPath(
+  file: string,
+  ownedDockerContainer: boolean,
+  gateway: { localSettings?: string | null; overrides?: string | null },
+  host: { localSettings?: string; overrides?: string },
+): string {
+  if (!ownedDockerContainer) return file;
+  if (gateway.localSettings && host.localSettings && file === gateway.localSettings) return host.localSettings;
+  if (gateway.overrides && host.overrides && file === gateway.overrides) return host.overrides;
+  return file;
+}
+
 /** True when two paths name the same file: normalized, and ignoring case on Windows and macOS. */
 export function samePath(a: string, b: string, platform = process.platform): boolean {
   const norm = (p: string) => path.normalize(p).replace(/[\\/]+$/, "");

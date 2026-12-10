@@ -1,6 +1,6 @@
 import * as assert from "assert";
 import * as http from "http";
-import { EventStream, backoffDelay } from "../../core/events";
+import { EventStream, backoffDelay, sleep } from "../../core/events";
 import { ServerSentEvent } from "../../core/sse";
 import { serve, waitFor } from "./server";
 
@@ -8,6 +8,46 @@ describe("backoffDelay", () => {
   it("doubles from the initial delay up to the maximum", () => {
     const o = { initialMs: 500, maxMs: 10000 };
     assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 10].map(a => backoffDelay(a, o)), [500, 1000, 2000, 4000, 8000, 10000, 10000]);
+  });
+});
+
+describe("reconnect sleep", () => {
+  it("removes the abort listener when the timer completes", async () => {
+    const controller = new AbortController();
+    const remove = controller.signal.removeEventListener.bind(controller.signal);
+    let removed = false;
+    controller.signal.removeEventListener = ((...args: Parameters<AbortSignal["removeEventListener"]>) => {
+      if (args[0] === "abort") removed = true;
+      remove(...args);
+    }) as typeof controller.signal.removeEventListener;
+
+    await sleep(0, controller.signal);
+    assert.ok(removed);
+  });
+
+  it("resolves immediately when already aborted without registering a listener", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    let added = false;
+    controller.signal.addEventListener = ((..._args: Parameters<AbortSignal["addEventListener"]>) => { added = true; }) as typeof controller.signal.addEventListener;
+
+    await sleep(1000, controller.signal);
+    assert.ok(!added);
+  });
+
+  it("removes the abort listener when the signal aborts", async () => {
+    const controller = new AbortController();
+    const remove = controller.signal.removeEventListener.bind(controller.signal);
+    let removed = false;
+    controller.signal.removeEventListener = ((...args: Parameters<AbortSignal["removeEventListener"]>) => {
+      if (args[0] === "abort") removed = true;
+      remove(...args);
+    }) as typeof controller.signal.removeEventListener;
+
+    const waiting = sleep(1000, controller.signal);
+    controller.abort();
+    await waiting;
+    assert.ok(removed);
   });
 });
 

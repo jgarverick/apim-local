@@ -11,7 +11,7 @@ namespace ApimLocal.Configuration;
 public sealed class ConfigDiagnostic
 {
     private static readonly Regex LegacyLocation = new(
-        @"^(?<file>[^\s:'][^:']*?)(?::(?<line>\d+))?(?: > [^:]+?)?: (?<message>.+)$",
+        @"^(?<file>(?:[A-Za-z]:)?[^\s:'][^:']*?)(?::(?<line>\d+))?(?: > [^:]+?)?: (?<message>.+)$",
         RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
     public string Severity { get; set; } = "error";

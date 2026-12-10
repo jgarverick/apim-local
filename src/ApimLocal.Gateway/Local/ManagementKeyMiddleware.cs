@@ -68,8 +68,8 @@ public sealed class ManagementKeyMiddleware
     }
 
     private static bool IsProtected(string path)
-        => (path == "/_local" || path.StartsWith("/_local/", StringComparison.Ordinal))
-           && !OpenPrefixes.Any(p => path.StartsWith(p, StringComparison.Ordinal));
+        => (path.Equals("/_local", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/_local/", StringComparison.OrdinalIgnoreCase))
+           && !OpenPrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
 
     private bool Matches(string? candidate)
     {

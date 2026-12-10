@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
 import { GatewayController } from "../controller";
-import { mapPrefix, resolveArtifactPath, resolveSourceRef } from "../core/sources";
+import { mapDockerSettingsPath, mapPrefix, resolveArtifactPath, resolveSourceRef } from "../core/sources";
 
 /** Opens a file at a 1-based line, in a preview editor unless asked otherwise. */
 export async function openFileAt(file: string, line?: number, options: { preview?: boolean; column?: vscode.ViewColumn } = {}): Promise<void> {
@@ -32,5 +32,13 @@ export function localPath(controller: GatewayController, file: string): string {
   if (generated !== file) return generated;
   const artifacts = mapPrefix(file, info?.paths?.artifacts, controller.artifactsRoot);
   if (artifacts !== file) return artifacts;
+  const settings = controller.resolvedSettings;
+  if (info?.paths) {
+    const mapped = mapDockerSettingsPath(file, info?.inContainer === true && settings?.mode === "docker", info.paths, {
+      localSettings: settings?.localSettingsPath,
+      overrides: settings?.overridesPath,
+    });
+    if (mapped !== file) return mapped;
+  }
   return controller.artifactsRoot ? resolveArtifactPath(file, controller.artifactsRoot) : file;
 }

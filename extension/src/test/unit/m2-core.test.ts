@@ -3,7 +3,8 @@ import * as path from "path";
 import { parseEffectivePolicy, parsePolicyUriPath, policyUriPath } from "../../core/effectivePolicy";
 import { ApiInfo, operationPolicyCandidates, operationRequest, subscriptionsFor, templateParams } from "../../core/operations";
 import { RequestSummary, StageSnapshot, matchesFilter, toCurl, toHttpFile } from "../../core/requests";
-import { findLocations, mapPrefix, parseSourceRef, resolveSourceRef, samePath, scopeOf } from "../../core/sources";
+import { findLocations, mapDockerSettingsPath, mapPrefix, parseSourceRef, resolveSourceRef, samePath, scopeOf } from "../../core/sources";
+import { PolicyToggleUpdates } from "../../core/toggleUpdates";
 
 const api = (patch: Partial<ApiInfo> = {}): ApiInfo => ({
   id: "shop", name: "shop", displayName: "Shop API", route: "/shop", revision: "1", isCurrent: true, version: null,
@@ -28,6 +29,44 @@ describe("sources", () => {
     assert.strictEqual(mapPrefix("/apim-local/generated/apis/shop.g.cs", "/apim-local/generated", "/ws/.apim-local/generated"), path.join("/ws/.apim-local/generated", "apis", "shop.g.cs"));
     assert.strictEqual(mapPrefix("/other/x.g.cs", "/apim-local/generated", "/ws/gen"), "/other/x.g.cs");
     assert.strictEqual(mapPrefix("/apim-local/generated-old/x", "/apim-local/generated", "/ws/gen"), "/apim-local/generated-old/x");
+  });
+
+  it("maps Docker settings paths to their resolved host files", () => {
+    const gateway = { localSettings: "/settings/apim-local.yaml", overrides: "/settings/overrides.yaml" };
+    const host = { localSettings: "/workspace/config/apim-local.yaml", overrides: "/workspace/config/overrides.yaml" };
+    assert.strictEqual(mapDockerSettingsPath(gateway.localSettings, true, gateway, host), host.localSettings);
+    assert.strictEqual(mapDockerSettingsPath(gateway.overrides, true, gateway, host), host.overrides);
+    assert.strictEqual(mapDockerSettingsPath("/settings/other.yaml", true, gateway, host), "/settings/other.yaml");
+    assert.strictEqual(mapDockerSettingsPath(gateway.localSettings, false, gateway, host), gateway.localSettings);
+  });
+
+  it("serializes policy changes and reads gateway toggles before applying each change", async () => {
+    const disabled = new Set<string>(["a"]);
+    const reads: string[][] = [];
+    const writes: string[][] = [];
+    const client = {
+      async toggles() {
+        const state = [...disabled];
+        reads.push(state);
+        return state;
+      },
+      async setToggles(next: string[]) {
+        writes.push(next);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        disabled.clear();
+        next.forEach(name => disabled.add(name));
+        return [...disabled];
+      },
+    };
+    const updates = new PolicyToggleUpdates();
+    const first = updates.update(client, [["a", true]]);
+    const refresh = updates.read(client);
+    const second = updates.update(client, [["b", false]]);
+    await Promise.all([first, refresh, second]);
+    assert.deepStrictEqual(reads, [["a"], [], []]);
+    assert.deepStrictEqual(writes, [[], ["b"]]);
+    assert.deepStrictEqual(await refresh, []);
+    assert.deepStrictEqual([...disabled], ["b"]);
   });
 
   it("compares paths ignoring case except on Linux", () => {

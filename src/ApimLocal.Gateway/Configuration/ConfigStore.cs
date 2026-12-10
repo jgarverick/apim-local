@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ApimLocal.Diagnostics;
 using ApimLocal.Expressions;
 using Microsoft.Extensions.Options;
+using Newtonsoft.Json;
 
 namespace ApimLocal.Configuration;
 
@@ -55,6 +56,7 @@ public sealed class GatewayOptions
     /// start the gateway generate one; pass it in the <c>Gateway__ManagementKey</c> environment variable
     /// rather than on the command line, where other processes can read it.
     /// </summary>
+    [JsonIgnore]
     public string? ManagementKey { get; set; }
 
     /// <summary>Accepts self-signed backend certificates. Fine for local development; don't use it elsewhere.</summary>
