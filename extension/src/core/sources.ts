@@ -45,6 +45,12 @@ export function mapPrefix(file: string, from: string | undefined, to: string | u
   return path.join(to, ...rest);
 }
 
+/** True when two paths name the same file: normalized, and ignoring case on Windows and macOS. */
+export function samePath(a: string, b: string, platform = process.platform): boolean {
+  const norm = (p: string) => path.normalize(p).replace(/[\\/]+$/, "");
+  return platform === "linux" ? norm(a) === norm(b) : norm(a).toLowerCase() === norm(b).toLowerCase();
+}
+
 export type PolicyScope = "global" | "product" | "api" | "operation" | "fragment" | "other";
 
 /** Which scope a policy source belongs to, for color-coding: global, product, API, operation, or fragment. */
