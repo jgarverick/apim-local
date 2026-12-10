@@ -52,8 +52,18 @@ describe("APIM Local in the VS Code UI", function () {
   it("the Gateway view lists subscriptions, and copies a key", async () => {
     const row = vs.row("Gateway", "local-dev, local-dev-key");
     await row.waitFor();
+    const copied = vs.page.locator(".statusbar-item", { hasText: "Copied the key for local-dev" });
     await vs.rowAction(row, "Copy Key");
-    assert.strictEqual(await vs.clipboard("local-dev-key"), "local-dev-key");
+    await copied.waitFor();
+    let text = await vs.clipboard("local-dev-key");
+    if (text !== "local-dev-key") {
+      // The Linux runner's X clipboard occasionally drops the first write.
+      await copied.waitFor({ state: "detached" });
+      await vs.rowAction(row, "Copy Key");
+      await copied.waitFor();
+      text = await vs.clipboard("local-dev-key");
+    }
+    assert.strictEqual(text, "local-dev-key");
   });
 
   it("the APIs view lists APIs, revisions, and operations", async () => {

@@ -115,7 +115,8 @@ suite("APIM Local debugging", function () {
     vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
     await api?.controller.stop();
     for (const key of keys) await config().update(key, saved[key], vscode.ConfigurationTarget.Workspace);
-    if (root) fs.rmSync(root, { recursive: true, force: true });
+    // On Windows the stopped gateway can hold its generated files for a moment.
+    if (root) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   });
 
   test("Debug Gateway starts the gateway and attaches the debugger", async () => {
