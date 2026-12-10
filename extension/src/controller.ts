@@ -74,6 +74,11 @@ export class GatewayController implements vscode.Disposable {
     return this.state.status === "running" ? this.client : undefined;
   }
 
+  /** Resolved settings owned by this extension's current local or Docker gateway. */
+  get resolvedSettings(): Readonly<ResolvedSettings> | undefined {
+    return this.settings;
+  }
+
   get busy(): boolean {
     return this.state.status === "starting" || this.state.status === "stopping";
   }

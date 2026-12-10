@@ -68,8 +68,7 @@ describe("LocalRunner", function () {
     assert.ok(lines.some(l => /killed/.test(l)));
   });
 
-  it("leaves no child process behind", async function () {
-    if (process.platform === "win32") this.skip(); // taskkill /T covers this on Windows; the CI integration test checks it.
+  it("leaves no child process behind", async () => {
     process.env.FAKE_GATEWAY = "child";
     const r = runner();
     const c = await r.start();

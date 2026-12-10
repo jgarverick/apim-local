@@ -724,7 +724,7 @@ public sealed class ConfigLoader
             var yaml = new DeserializerBuilder().Build().Deserialize<object>(File.ReadAllText(path));
             if (yaml is null) return new JObject();
             var json = JObject.Parse(new SerializerBuilder().JsonCompatible().Build().Serialize(yaml));
-            if (substituteTokens) SubstituteTokens(json, Path.GetFileName(path), warnings);
+            if (substituteTokens) SubstituteTokens(json, Path.GetFullPath(path), warnings);
             return json;
         }
         catch (Exception ex)

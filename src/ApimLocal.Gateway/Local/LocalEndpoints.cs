@@ -59,15 +59,17 @@ public static class LocalEndpoints
         });
 
         // Live feed: "request" events with summaries, "config" events after reloads, "cleared" after a clear.
-        app.MapGet("/_local/api/events", async (HttpContext http, RequestLog log) =>
+        app.MapGet("/_local/api/events", async (HttpContext http, RequestLog log, IHostApplicationLifetime lifetime) =>
         {
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                http.RequestAborted, lifetime.ApplicationStopping);
+            var ct = linkedCancellation.Token;
             http.Response.Headers.ContentType = "text/event-stream";
             http.Response.Headers.CacheControl = "no-cache";
             http.Response.Headers["X-Accel-Buffering"] = "no";
-            await http.Response.WriteAsync(": connected\n\n");
-            await http.Response.Body.FlushAsync();
+            await http.Response.WriteAsync(": connected\n\n", ct);
+            await http.Response.Body.FlushAsync(ct);
 
-            var ct = http.RequestAborted;
             var reader = log.Subscribe(ct);
             try
             {

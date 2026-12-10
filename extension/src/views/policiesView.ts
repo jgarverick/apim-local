@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { nameByContent } from "./a11y";
 import { GatewayController } from "../controller";
+import { PolicyToggleUpdates } from "../core/toggleUpdates";
 
 /**
  * Every policy statement name in the configuration, with a checkbox to turn it off at run time: the
@@ -13,6 +14,7 @@ export class PoliciesView implements vscode.TreeDataProvider<string>, vscode.Dis
   private readonly subscriptions: vscode.Disposable[] = [];
   private disabled = new Set<string>();
   private view?: vscode.TreeView<string>;
+  private readonly toggleUpdates = new PolicyToggleUpdates();
 
   constructor(private readonly controller: GatewayController) {
     this.subscriptions.push(controller.onDidChangeConfig(() => void this.refresh()));
@@ -31,7 +33,7 @@ export class PoliciesView implements vscode.TreeDataProvider<string>, vscode.Dis
   /** Reads the run-time toggles from the gateway and redraws. */
   async refresh(): Promise<void> {
     const client = this.controller.gateway;
-    this.disabled = new Set(client ? await client.toggles().catch(() => []) : []);
+    this.disabled = new Set(client ? await this.toggleUpdates.read(client).catch(() => []) : []);
     if (this.view) this.view.description = this.disabled.size ? `${this.disabled.size} off` : undefined;
     this.changed.fire(undefined);
   }
@@ -63,17 +65,16 @@ export class PoliciesView implements vscode.TreeDataProvider<string>, vscode.Dis
     const client = this.controller.gateway;
     if (!client) return;
     const inSettings = new Set(this.controller.config?.disabledInSettings ?? []);
-    const next = new Set(this.disabled);
+    const changes: [string, boolean][] = [];
     for (const [name, state] of e.items) {
       if (inSettings.has(name)) {
         void vscode.window.showInformationMessage(`${name} is turned off in apim-local.yaml. Remove it from disabledPolicies to turn it on.`);
         continue;
       }
-      if (state === vscode.TreeItemCheckboxState.Unchecked) next.add(name);
-      else next.delete(name);
+      changes.push([name, state === vscode.TreeItemCheckboxState.Checked]);
     }
     try {
-      this.disabled = new Set(await client.setToggles([...next]));
+      this.disabled = new Set(await this.toggleUpdates.update(client, changes));
     } catch (err) {
       void vscode.window.showErrorMessage(`Couldn't change the policy toggles: ${err instanceof Error ? err.message : String(err)}`);
     }

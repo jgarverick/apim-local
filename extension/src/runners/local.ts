@@ -4,7 +4,7 @@ import { GatewayClient } from "../core/client";
 import { CommandLine, ToolLookup, localCommand, newManagementKey } from "../core/commands";
 import { LineSplitter, RecentLines, parseReadyLine } from "../core/ready";
 import { ResolvedSettings } from "../core/settings";
-import { killTree, spawnGroup, waitForExit } from "./process";
+import { getDescendantProcesses, killTree, ProcessInfo, spawnGroup, waitForExit } from "./process";
 import { Connection, Runner, RunnerHost, STOP_GRACE_MS, StartError } from "./runner";
 
 /** Runs the gateway as a .NET process: the .NET tool, a DLL, or a project with `dotnet run`. */
@@ -83,12 +83,36 @@ export class LocalRunner implements Runner {
     const child = this.child;
     if (!child) return;
     this.stopping = true;
+    let descendants: ProcessInfo[] = [];
+    let snapshotWarningLogged = false;
+    let rootStartTimeMicros: string | undefined;
+    const snapshotDescendants = async (timeoutMs: number) => {
+      if (process.platform !== "win32" || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+      try {
+        const snapshot = await getDescendantProcesses(child.pid, descendants, rootStartTimeMicros, timeoutMs);
+        descendants = snapshot.descendants;
+        rootStartTimeMicros = snapshot.rootStartTimeMicros;
+      } catch (error) {
+        if (!snapshotWarningLogged) {
+          this.host.log(`Couldn't track all gateway child processes for cleanup: ${error instanceof Error ? error.message : String(error)}`);
+          snapshotWarningLogged = true;
+        }
+      }
+    };
+    await snapshotDescendants(3000);
     if (child.exitCode === null && child.signalCode === null) {
       await this.client?.shutdown().catch(() => undefined);
-      if (!(await waitForExit(child, STOP_GRACE_MS))) this.host.log("The gateway didn't stop within 5 seconds, so it was killed.");
+      const deadline = Date.now() + STOP_GRACE_MS;
+      while (child.exitCode === null && child.signalCode === null && Date.now() < deadline) {
+        await snapshotDescendants(500);
+        await waitForExit(child, Math.min(100, Math.max(1, deadline - Date.now())));
+      }
+      if (child.exitCode === null && child.signalCode === null) {
+        this.host.log("The gateway didn't stop within 5 seconds, so it was killed.");
+      }
     }
     // Also stops anything left in the process group, such as dotnet run's child.
-    await killTree(child);
+    await killTree(child, descendants, rootStartTimeMicros);
     this.child = undefined;
   }
 }
