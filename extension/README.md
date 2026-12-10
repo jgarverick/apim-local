@@ -10,9 +10,8 @@ APIM policies locally, with hot reload and debuggable policy expressions.
 ![The control surface in an editor panel, with the gateway running in the status bar](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-control-surface-dark.png)
 
 > [!NOTE]
-> This is a preview. It covers running and connecting to the gateway, the APIM Local views, effective
-> policies, request details, and Problems. Debugging policy expressions from VS Code lands in a later
-> release.
+> This is a preview. Policy XML language features (expression highlighting, CodeLens, and snippets)
+> land in a later release.
 
 ## Requirements
 
@@ -79,6 +78,33 @@ parameters, a subscription key, and whether to mint a dev token, and for a body 
 one. It adds the API's version in the header or query string the API is versioned by, then opens the
 request's detail. **APIM Local: Mint a Dev Token** copies a token with the subject and roles you enter.
 
+## Debug policy expressions
+
+Set a breakpoint on a policy expression's line in a `policy.xml` file, in an API, operation, product,
+or fragment, and run **APIM Local: Debug Gateway**, or select the debug button in the Gateway view.
+The next request that runs the expression stops there, with `context` and your variables in the
+**Variables** view, and the **Debug Console** evaluates C# against them. Step through an `@{...}`
+block line by line in the policy file itself.
+
+![The debugger stopped on an expression in a policy file](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-debugging-dark.png)
+
+- **Local mode:** The command starts the gateway if it isn't running, and attaches the C# extension's
+  .NET debugger to it. If the C# extension isn't installed, the command offers to install it; everything
+  else works without it.
+- **Docker mode:** The first time, the command downloads Microsoft's .NET debugger (`vsdbg`) for the
+  container's architecture into the extension's storage, then copies it into the container and attaches
+  through `docker exec`. On macOS and Linux, the container sees your files at their own paths, so
+  breakpoints bind exactly as they do locally. `vsdbg`'s license allows it only with Microsoft's builds of
+  Visual Studio Code, so Docker debugging isn't available in other builds; use local mode there.
+- **Hot reload:** Save a policy while debugging, and the gateway reloads it. Your breakpoints bind to
+  the new code in the same debug session.
+- **Stop:** Stopping the gateway ends the debug session. Ending the debug session leaves the gateway
+  running.
+
+The gateways the extension starts use `Gateway:ExpressionSourceMapping=policy`, so breakpoints go in
+the policy XML. To set them in the generated `.g.cs` files instead, set
+`apimLocal.expressionSourceMapping` to `generated` and restart the gateway.
+
 ## Modes
 
 | Mode | Runs the gateway as | Stop does |
@@ -87,9 +113,10 @@ request's detail. **APIM Local: Mint a Dev Token** copies a token with the subje
 | `docker` | A container, with `docker run` or `docker compose` | A clean shutdown, then removes the container |
 | `attach` | Whatever already runs it | Disconnects; the gateway keeps running |
 
-In Docker mode, the extension mounts your artifacts read-only at `/config`, mounts `apim-local.yaml`
-read-only, and mounts `.apim-local/generated` read-write, so generated expression sources land in
-your workspace. It publishes the port on `127.0.0.1` only and maps `host.docker.internal` to your
+In Docker mode, the extension mounts your artifacts and `apim-local.yaml` read-only, and
+`.apim-local/generated` read-write, so generated expression sources land in your workspace. On macOS
+and Linux, the container sees them at the same paths as your machine; on Windows, under `/config` and
+`/settings`. It publishes the port on `127.0.0.1` only and maps `host.docker.internal` to your
 machine. On Linux, the container runs as your user.
 
 To use your own compose file, set `apimLocal.docker.composeFile`, and pass the extension's key to the
@@ -112,6 +139,7 @@ environment:
 | `apimLocal.autoStart` | `false` | Start the gateway when the workspace opens |
 | `apimLocal.generatedPath` | `${workspaceFolder}/.apim-local/generated` | Where generated expression sources go |
 | `apimLocal.debugExpressions` | `true` | Compile expressions without optimizations |
+| `apimLocal.expressionSourceMapping` | `policy` | Where breakpoints go: `policy` for the policy XML, or `generated` for the `.g.cs` files |
 | `apimLocal.env` | `{}` | Extra environment variables for the gateway |
 | `apimLocal.local.gateway` | `tool` | `tool`, or a path to `ApimLocal.Gateway.dll` or its `.csproj` |
 | `apimLocal.local.dotnetPath` | `dotnet` | The `dotnet` executable |
@@ -126,7 +154,7 @@ Paths can use `${workspaceFolder}`, `${userHome}`, and `${env:NAME}`.
 
 All commands are under **APIM Local** in the Command Palette, including **Start Gateway**, **Stop
 Gateway**, **Restart Gateway**, **Attach to a Running Gateway**, **Reload Configuration**, **Open Control
-Surface**, **Open Effective Policy**, **Open Policy File**, **Open Generated Code**, **Send Request**,
+Surface**, **Debug Gateway**, **Open Effective Policy**, **Open Policy File**, **Open Generated Code**, **Send Request**,
 **Mint a Dev Token**, **Reset Rate Limits**, **Show Output**, and **Forget the Attach Management Key**.
 Commands that need a running gateway appear only while it runs.
 

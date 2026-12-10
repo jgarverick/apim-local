@@ -84,19 +84,33 @@ describe("command lines", () => {
   });
 
   describe("docker", () => {
-    it("mounts the workspace, publishes on 127.0.0.1, and maps the host", () => {
-      const args = dockerRunArgs(s, 8080, "k");
+    const mounts = (args: string[]) => args.flatMap((a, i) => (a === "--mount" ? [args[i + 1]] : []));
+
+    it("mounts the workspace at its own paths on macOS and Linux, publishes on 127.0.0.1, and maps the host", () => {
+      const args = dockerRunArgs(s, 8080, "k", "", "linux");
       const pairs = (flag: string) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
       assert.deepStrictEqual(pairs("--publish"), ["127.0.0.1:8080:8080"]);
-      assert.deepStrictEqual(pairs("--volume"), [
-        `${path.join(root, "artifacts")}:/config:ro`,
-        `${path.join(root, ".apim-local", "generated")}:/apim-local/generated`,
-        `${path.join(root, "apim-local.yaml")}:/settings/apim-local.yaml:ro`,
-        `${path.join(root, "configuration.local.yaml")}:/settings/overrides.yaml:ro`,
+      const a = path.join(root, "artifacts"), g = path.join(root, ".apim-local", "generated"), l = path.join(root, "apim-local.yaml"), o = path.join(root, "configuration.local.yaml");
+      assert.deepStrictEqual(mounts(args), [
+        `type=bind,source=${a},target=${a},readonly`,
+        `type=bind,source=${g},target=${g}`,
+        `type=bind,source=${l},target=${l},readonly`,
+        `type=bind,source=${o},target=${o},readonly`,
       ]);
       assert.deepStrictEqual(pairs("--add-host"), ["host.docker.internal:host-gateway"]);
       assert.strictEqual(args.at(-1), "ghcr.io/jgarverick/apim-local:latest");
       assert.strictEqual(pairs("--name")[0], containerName(root));
+      const env = dockerRunEnv(s, "k", "linux");
+      assert.strictEqual(env.Gateway__ConfigPath, a);
+      assert.strictEqual(env.Gateway__GeneratedPath, g);
+    });
+
+    it("mounts under /config and /settings on Windows", () => {
+      assert.deepStrictEqual(mounts(dockerRunArgs(s, 8080, "k", "", "win32")).map(m => m.split(",target=")[1]),
+        ["/config,readonly", "/apim-local/generated", "/settings/apim-local.yaml,readonly", "/settings/overrides.yaml,readonly"]);
+      const env = dockerRunEnv(s, "k", "win32");
+      assert.deepStrictEqual([env.Gateway__ConfigPath, env.Gateway__GeneratedPath, env.Gateway__LocalSettingsPath, env.Gateway__OverridesPath],
+        ["/config", "/apim-local/generated", "/settings/apim-local.yaml", "/settings/overrides.yaml"]);
     });
 
     it("runs as the host user on Linux only", () => {
@@ -115,9 +129,7 @@ describe("command lines", () => {
       assert.ok(!args.join(" ").includes("secret-key"));
       const env = dockerRunEnv(s, "secret-key");
       assert.strictEqual(env[KEY_ENV], "secret-key");
-      assert.strictEqual(env.Gateway__GeneratedPath, "/apim-local/generated");
-      assert.strictEqual(env.Gateway__LocalSettingsPath, "/settings/apim-local.yaml");
-      assert.strictEqual(env.Gateway__OverridesPath, "/settings/overrides.yaml");
+      assert.strictEqual(env.Gateway__ExpressionSourceMapping, "policy", "breakpoints go in policy XML by default");
       for (const name of Object.keys(env)) assert.ok(args.includes(name), `--env ${name}`);
     });
 

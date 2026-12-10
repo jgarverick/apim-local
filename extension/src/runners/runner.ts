@@ -10,6 +10,8 @@ export interface Connection {
   baseUrl: string;
   key?: string;
   pid?: number;
+  /** The container's ID, for gateways in Docker. */
+  containerId?: string;
   /** For the output channel and the status bar tooltip, such as "the apim-local .NET tool". */
   description: string;
 }

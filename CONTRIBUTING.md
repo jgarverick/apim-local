@@ -46,7 +46,7 @@ bash scripts/smoke.sh http://127.0.0.1:8080
 
 ### VS Code extension tests
 
-The extension in `extension/` has three levels of tests. Build the gateway first
+The extension in `extension/` has four kinds of tests. Build the gateway first
 (`dotnet build src/ApimLocal.Gateway/ApimLocal.Gateway.csproj`), then set
 `APIM_LOCAL_GATEWAY` to the built `ApimLocal.Gateway.dll` and run these from
 `extension/`:
@@ -55,6 +55,7 @@ The extension in `extension/` has three levels of tests. Build the gateway first
 | --- | --- | --- |
 | `npm test` | Unit tests for the parts that don't need VS Code: settings, command lines, the client, the event stream, the runners against a fake gateway, and the views' data | Node.js |
 | `npm run test:integration` | The extension inside VS Code, through its API: starting, stopping, and attaching; views; effective policies; Problems; sending requests. Set `APIM_LOCAL_DOCKER_IMAGE` to also test Docker mode. | A display |
+| `npm run test:debug` | Debugging with the C# extension, which the test instance installs: breakpoints in policy XML and fragments, hot reload, and a second session. With `APIM_LOCAL_DOCKER_IMAGE` set, also debugging in a container. | A display, and the Marketplace |
 | `npm run test:ui` | The extension the way a person uses it: clicking the status bar, views, rows, checkboxes, and webviews in a real VS Code window, with Playwright | A display |
 
 On Linux without a display, run the last two under `xvfb-run`. The UI tests pin a
