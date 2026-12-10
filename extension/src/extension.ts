@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import { GatewayController } from "./controller";
 import { operationPolicyCandidates } from "./core/operations";
 import { RequestDetail, RequestSummary, toCurl, toHttpFile } from "./core/requests";
-import { resolveArtifactPath } from "./core/sources";
+import { resolveArtifactPath, samePath } from "./core/sources";
 import { SendRequestArgs, mintToken, sendRequest } from "./commands/send";
 import { EffectivePolicyProvider, POLICY_SCHEME, effectivePolicyUri } from "./editors/effectivePolicy";
 import { RequestDetailPanel, replay } from "./editors/requestDetail";
@@ -105,7 +105,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
       if (!target || target.kind === "api" || !client) return;
       const file = policyFileFor(target);
       const expressions = await client.expressions().catch(() => []);
-      const match = file ? expressions.find(e => e.path && localPath(c, e.path) === file) ?? expressions.find(e => resolveArtifactPath(e.file, c.artifactsRoot ?? "") === file) : undefined;
+      const match = file ? expressions.find(e => e.path && samePath(localPath(c, e.path), file)) ?? expressions.find(e => samePath(resolveArtifactPath(e.file, c.artifactsRoot ?? ""), file)) : undefined;
       if (!match) {
         void vscode.window.showInformationMessage(`${target.op.method} ${target.op.urlTemplate} has no policy expressions of its own, so there's no generated code for it.`);
         return;

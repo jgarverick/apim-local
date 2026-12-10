@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { samePath } from "../../core/sources";
 import type { ApimLocalApi } from "../../extension";
 import type { ApisNode } from "../../views/apisView";
 import type { GatewayNode } from "../../views/gatewayView";
@@ -35,7 +36,8 @@ suite("APIM Local views", function () {
   suiteSetup(async () => {
     api = await vscode.extensions.getExtension<ApimLocalApi>("jgarverick.apim-local")!.activate();
     await api.controller.stop();
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "apim-local-views-"));
+    // The long name, as the gateway reports it: Windows runners give the temp folder an 8.3 short name.
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "apim-local-views-")));
     fs.cpSync(path.join(repo(), "config"), path.join(root, "artifacts"), { recursive: true });
     fs.copyFileSync(path.join(repo(), "apim-local.yaml"), path.join(root, "apim-local.yaml"));
     for (const key of keys) saved[key] = config().inspect(key)?.workspaceValue;
@@ -66,7 +68,7 @@ suite("APIM Local views", function () {
     const top = api.views.gateway.getChildren();
     assert.deepStrictEqual(top.map(n => n.kind), ["status", "sources", "generation", "subscriptions"]);
     const sources = api.views.gateway.getChildren(top[1]) as Extract<GatewayNode, { kind: "source" }>[];
-    assert.strictEqual(sources[0].path, path.join(root, "artifacts"));
+    assert.ok(samePath(sources[0].path, path.join(root, "artifacts")), sources[0].path);
     const subs = api.views.gateway.getChildren(top[3]);
     const local = subs.find(s => s.kind === "subscription" && s.subscription.name === "local-dev")!;
     assert.match(String(api.views.gateway.getTreeItem(local).description), /^local-dev-key/);
@@ -88,7 +90,8 @@ suite("APIM Local views", function () {
     const text = editor.document.getText();
     assert.ok(!text.includes("__source"));
     const xml = await api.controller.gateway!.policy("shop", "get-order");
-    assert.strictEqual(text, xml.replace(/\s__source="[^"]*"/g, "") + (xml.endsWith("\n") ? "" : "\n"));
+    const expected = xml.replace(/\r\n/g, "\n").replace(/\s__source="[^"]*"/g, "");
+    assert.strictEqual(text.replace(/\r\n/g, "\n"), expected.endsWith("\n") ? expected : expected + "\n");
     assert.strictEqual(editor.document.languageId, "xml");
   });
 
@@ -97,7 +100,7 @@ suite("APIM Local views", function () {
     const line = doc.getText().split("\n").findIndex(l => l.includes("<set-variable name=\"orderId\""));
     const locations = await vscode.commands.executeCommand<vscode.Location[]>("vscode.executeDefinitionProvider", doc.uri, new vscode.Position(line, 6));
     assert.strictEqual(locations.length, 1);
-    assert.strictEqual(locations[0].uri.fsPath, operationPolicy());
+    assert.ok(samePath(locations[0].uri.fsPath, operationPolicy()), locations[0].uri.fsPath);
     const sourceLine = fs.readFileSync(operationPolicy(), "utf8").split(/\r?\n/).findIndex(l => l.includes("<set-variable name=\"orderId\""));
     assert.strictEqual(locations[0].range.start.line, sourceLine);
     assert.strictEqual(api.effectivePolicies.sourcesFor(doc.uri)?.[line], `apis/shop/operations/get-order/policy.xml:${sourceLine + 1}`);

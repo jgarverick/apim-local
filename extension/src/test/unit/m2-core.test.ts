@@ -3,7 +3,7 @@ import * as path from "path";
 import { parseEffectivePolicy, parsePolicyUriPath, policyUriPath } from "../../core/effectivePolicy";
 import { ApiInfo, operationPolicyCandidates, operationRequest, subscriptionsFor, templateParams } from "../../core/operations";
 import { RequestSummary, StageSnapshot, matchesFilter, toCurl, toHttpFile } from "../../core/requests";
-import { findLocations, mapPrefix, parseSourceRef, resolveSourceRef, scopeOf } from "../../core/sources";
+import { findLocations, mapPrefix, parseSourceRef, resolveSourceRef, samePath, scopeOf } from "../../core/sources";
 
 const api = (patch: Partial<ApiInfo> = {}): ApiInfo => ({
   id: "shop", name: "shop", displayName: "Shop API", route: "/shop", revision: "1", isCurrent: true, version: null,
@@ -28,6 +28,12 @@ describe("sources", () => {
     assert.strictEqual(mapPrefix("/apim-local/generated/apis/shop.g.cs", "/apim-local/generated", "/ws/.apim-local/generated"), path.join("/ws/.apim-local/generated", "apis", "shop.g.cs"));
     assert.strictEqual(mapPrefix("/other/x.g.cs", "/apim-local/generated", "/ws/gen"), "/other/x.g.cs");
     assert.strictEqual(mapPrefix("/apim-local/generated-old/x", "/apim-local/generated", "/ws/gen"), "/apim-local/generated-old/x");
+  });
+
+  it("compares paths ignoring case except on Linux", () => {
+    assert.ok(samePath("C:\\Ws\\a.xml", "c:\\ws\\A.xml", "win32"));
+    assert.ok(!samePath("/ws/a.xml", "/ws/A.xml", "linux"));
+    assert.ok(samePath("/ws/x/", "/ws/x", "linux"));
   });
 
   it("classifies scopes", () => {
