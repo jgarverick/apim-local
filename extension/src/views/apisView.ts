@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { nameByContent } from "./a11y";
 import { GatewayController } from "../controller";
 import { ApiInfo, OperationInfo, operationLabel } from "../core/operations";
 
@@ -42,7 +43,7 @@ export class ApisView implements vscode.TreeDataProvider<ApisNode>, vscode.Dispo
         item.contextValue = "api";
         item.id = `api:${api.id}`;
         item.tooltip = new vscode.MarkdownString(`**${api.displayName}** (\`${api.id}\`)\n\n${details.join(" · ")}\n\nProducts: ${api.products.join(", ") || "none"}`);
-        return item;
+        return nameByContent(item);
       }
       case "operation": {
         const { api, op } = node;
@@ -53,7 +54,7 @@ export class ApisView implements vscode.TreeDataProvider<ApisNode>, vscode.Dispo
         item.id = `op:${api.id}/${op.id}`;
         item.tooltip = `${op.name} (${op.id})\nSelect to open the effective policy.`;
         item.command = { command: "apimLocal.openEffectivePolicy", title: "Open Effective Policy", arguments: [node] };
-        return item;
+        return nameByContent(item);
       }
       case "product": {
         const item = new vscode.TreeItem(node.product, vscode.TreeItemCollapsibleState.None);
@@ -62,7 +63,7 @@ export class ApisView implements vscode.TreeDataProvider<ApisNode>, vscode.Dispo
         item.contextValue = "product";
         item.id = `product:${node.api.id}/${node.op.id}/${node.product}`;
         item.command = { command: "apimLocal.openEffectivePolicy", title: "Open Effective Policy", arguments: [node] };
-        return item;
+        return nameByContent(item);
       }
     }
   }

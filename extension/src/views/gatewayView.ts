@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { nameByContent } from "./a11y";
 import { GatewayController, modeLabel } from "../controller";
 import { SubscriptionInfo } from "../core/operations";
 import { localPath } from "./open";
@@ -52,12 +53,12 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
         item.tooltip = `apim-local ${s.info?.version.split("+")[0] ?? ""} · ${s.description ?? ""}\nSelect to open the control surface.`;
         item.command = { command: "apimLocal.openControlSurface", title: "Open Control Surface" };
         item.contextValue = "status";
-        return item;
+        return nameByContent(item);
       }
       case "sources": {
         const item = new vscode.TreeItem("Sources", vscode.TreeItemCollapsibleState.Collapsed);
         item.iconPath = new vscode.ThemeIcon("files");
-        return item;
+        return nameByContent(item);
       }
       case "source": {
         const item = new vscode.TreeItem(node.label);
@@ -68,7 +69,7 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
         item.command = node.folder
           ? { command: "revealInExplorer", title: "Reveal in Explorer", arguments: [vscode.Uri.file(node.path)] }
           : { command: "vscode.open", title: "Open", arguments: [vscode.Uri.file(node.path)] };
-        return item;
+        return nameByContent(item);
       }
       case "generation": {
         const c = this.controller.config;
@@ -77,12 +78,12 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
         item.description = `${c?.expressions ?? 0} expressions${errors ? ` · ${errors} error${errors === 1 ? "" : "s"}` : ""}`;
         item.iconPath = new vscode.ThemeIcon("symbol-event");
         item.tooltip = c?.loadedAt ? `Loaded at ${new Date(c.loadedAt).toLocaleTimeString()}` : undefined;
-        return item;
+        return nameByContent(item);
       }
       case "subscriptions": {
         const item = new vscode.TreeItem("Subscriptions", vscode.TreeItemCollapsibleState.Expanded);
         item.iconPath = new vscode.ThemeIcon("key");
-        return item;
+        return nameByContent(item);
       }
       case "subscription": {
         const sub = node.subscription;
@@ -91,7 +92,7 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
         item.iconPath = new vscode.ThemeIcon(sub.state === "active" ? "key" : "circle-slash");
         item.contextValue = sub.key ? "subscription" : "subscription-nokey";
         item.tooltip = `${sub.name}\nScope: ${sub.scope}\nPrimary key: ${sub.key ?? "none"}${sub.secondaryKey ? `\nSecondary key: ${sub.secondaryKey}` : ""}`;
-        return item;
+        return nameByContent(item);
       }
     }
   }
