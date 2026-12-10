@@ -168,8 +168,15 @@ export class VsCode {
     }
   }
 
-  async clipboard(): Promise<string> {
-    return this.app.evaluate(({ clipboard }) => clipboard.readText());
+  /** The clipboard's text. With `expected`, waits up to 5 seconds for it, since the copy is asynchronous. */
+  async clipboard(expected?: string): Promise<string> {
+    const read = () => this.app.evaluate(({ clipboard }) => clipboard.readText());
+    let text = await read();
+    for (let i = 0; expected !== undefined && text !== expected && i < 25; i++) {
+      await this.page.waitForTimeout(200);
+      text = await read();
+    }
+    return text;
   }
 
   async screenshot(file: string): Promise<void> {

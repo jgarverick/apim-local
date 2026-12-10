@@ -53,8 +53,7 @@ describe("APIM Local in the VS Code UI", function () {
     const row = vs.row("Gateway", "local-dev, local-dev-key");
     await row.waitFor();
     await vs.rowAction(row, "Copy Key");
-    await vs.page.waitForTimeout(300);
-    assert.strictEqual(await vs.clipboard(), "local-dev-key");
+    assert.strictEqual(await vs.clipboard("local-dev-key"), "local-dev-key");
   });
 
   it("the APIs view lists APIs, revisions, and operations", async () => {
