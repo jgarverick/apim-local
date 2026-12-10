@@ -1,5 +1,8 @@
 import * as vscode from "vscode";
-import { GatewayClient, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
+import * as fs from "fs";
+import { GatewayClient, GatewayConfig, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
+import { RequestSummary } from "./core/requests";
+import { findArtifactsFolder } from "./core/settings";
 import { probe } from "./core/detect";
 import { EventStream } from "./core/events";
 import { GatewayNotFoundError } from "./core/commands";
@@ -41,6 +44,22 @@ export class GatewayController implements vscode.Disposable {
   private client?: GatewayClient;
   private events?: EventStream;
   private lastAttachUrl?: string;
+  private settings?: ResolvedSettings;
+
+  /** The gateway's configuration, as of the last load or reload. */
+  config?: GatewayConfig;
+  private readonly configChanged = new vscode.EventEmitter<GatewayConfig | undefined>();
+  readonly onDidChangeConfig = this.configChanged.event;
+
+  /** The request log, newest first, kept current from the event stream. */
+  requests: RequestSummary[] = [];
+  private readonly requestsChanged = new vscode.EventEmitter<void>();
+  readonly onDidChangeRequests = this.requestsChanged.event;
+  static readonly MAX_REQUESTS = 500;
+
+  /** Where the gateway's artifacts and generated sources are on this machine, for opening files. */
+  artifactsRoot?: string;
+  generatedRoot?: string;
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     this.state = { status: "stopped", mode: this.readSettings()?.mode ?? "local", errorCount: 0, live: false };
@@ -61,7 +80,23 @@ export class GatewayController implements vscode.Disposable {
 
   private setState(patch: Partial<GatewayState>): void {
     this.state = { ...this.state, ...patch };
+    void vscode.commands.executeCommand("setContext", "apimLocal.running", this.state.status === "running");
     this.changed.fire(this.state);
+  }
+
+  private setConfig(config: GatewayConfig | undefined): void {
+    this.config = config;
+    this.configChanged.fire(config);
+  }
+
+  private addRequest(summary: RequestSummary): void {
+    this.requests = [summary, ...this.requests.filter(r => r.id !== summary.id)].slice(0, GatewayController.MAX_REQUESTS);
+    this.requestsChanged.fire();
+  }
+
+  private setRequests(list: RequestSummary[]): void {
+    this.requests = list.slice(0, GatewayController.MAX_REQUESTS);
+    this.requestsChanged.fire();
   }
 
   log(message: string): void {
@@ -133,6 +168,7 @@ export class GatewayController implements vscode.Disposable {
       }
     }
 
+    this.settings = settings;
     const host = { log: (line: string) => this.output.appendLine(line) };
     const runner: Runner = raw.mode === "docker" ? new DockerRunner(settings, port, host) : new LocalRunner(settings, port, host);
     await this.run(runner);
@@ -155,6 +191,7 @@ export class GatewayController implements vscode.Disposable {
     let key = await this.context.secrets.get(secretName(url));
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        this.settings = undefined;
         await this.run(new AttachRunner(url, key), /* rethrowKeyErrors */ true);
         return;
       } catch (err) {
@@ -204,11 +241,21 @@ export class GatewayController implements vscode.Disposable {
     if (!check.ok) throw new Error(check.message);
 
     this.client = client;
+    this.resolveRoots(info);
     const config = await client.config().catch(() => undefined);
     this.events?.close();
     this.events = new EventStream(client.url("/_local/api/events"), client.headers(), {
-      onEvent: e => { if (e.event === "config") void this.refreshConfig(); },
-      onConnection: live => { if (this.runner === runner) this.setState({ live }); },
+      onEvent: e => {
+        if (e.event === "config") void this.refreshConfig();
+        else if (e.event === "request") { try { this.addRequest(JSON.parse(e.data) as RequestSummary); } catch { /* Ignore a malformed event. */ } }
+        else if (e.event === "cleared") this.setRequests([]);
+      },
+      onConnection: live => {
+        if (this.runner !== runner) return;
+        this.setState({ live });
+        // Catch up on requests missed while the stream was down.
+        if (live) void client.request<RequestSummary[]>("GET", "/_local/api/requests?limit=" + GatewayController.MAX_REQUESTS).then(list => this.setRequests(list), () => undefined);
+      },
     });
     this.events.start();
 
@@ -218,11 +265,32 @@ export class GatewayController implements vscode.Disposable {
       status: "running", baseUrl: connection.baseUrl, port, info, description: connection.description,
       errorCount: config ? errorCount(config) : 0,
     });
+    this.setConfig(config);
+  }
+
+  /**
+   * Works out where the artifacts and generated sources are on this machine. A local gateway reports its
+   * own paths; a container's are mounted from the workspace; an attached gateway's paths are used when
+   * they exist here, and otherwise the workspace's artifacts folder.
+   */
+  private resolveRoots(info: GatewayInfo): void {
+    const exists = (p: string | null | undefined) => !!p && fs.existsSync(p);
+    if (this.settings && info.inContainer) {
+      this.artifactsRoot = this.settings.artifactsPath;
+      this.generatedRoot = this.settings.generatedPath;
+    } else {
+      const folder = this.workspaceFolder()?.uri.fsPath;
+      this.artifactsRoot = exists(info.paths?.artifacts) ? info.paths.artifacts : this.settings?.artifactsPath || (folder ? findArtifactsFolder(folder) : undefined);
+      this.generatedRoot = exists(info.paths?.generated) ? info.paths.generated : this.settings?.generatedPath;
+    }
   }
 
   private async refreshConfig(): Promise<void> {
     const config = await this.client?.config().catch(() => undefined);
-    if (config && this.state.status === "running") this.setState({ errorCount: errorCount(config) });
+    if (config && this.state.status === "running") {
+      this.setState({ errorCount: errorCount(config) });
+      this.setConfig(config);
+    }
   }
 
   async stop(): Promise<void> {
@@ -238,6 +306,8 @@ export class GatewayController implements vscode.Disposable {
       this.runner = undefined;
       this.client = undefined;
       this.setState({ status: "stopped", live: false, baseUrl: undefined, port: undefined, info: undefined, errorCount: 0 });
+      this.setConfig(undefined);
+      this.setRequests([]);
     }
   }
 
@@ -272,6 +342,7 @@ export class GatewayController implements vscode.Disposable {
     this.client = undefined;
     const text = `The gateway stopped unexpectedly${info.code != null ? ` (exit code ${info.code})` : ""}.`;
     this.setState({ status: "error", live: false, message: text, baseUrl: undefined, port: undefined });
+    this.setConfig(undefined);
     this.log(text);
     const last = info.lastLines.slice(-5).join("\n");
     void vscode.window.showErrorMessage(text, { detail: last || undefined, modal: false }, "Restart", "Show Output").then(choice => {
@@ -292,6 +363,8 @@ export class GatewayController implements vscode.Disposable {
   async dispose(): Promise<void> {
     await this.stop().catch(() => undefined);
     this.changed.dispose();
+    this.configChanged.dispose();
+    this.requestsChanged.dispose();
   }
 }
 

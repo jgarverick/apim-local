@@ -1,3 +1,6 @@
+import { ApiInfo, SubscriptionInfo } from "./operations";
+import { RequestDetail } from "./requests";
+
 /**
  * The gateway's management API (`/_local/...`), with the management key when one is set. Uses the
  * global fetch in the extension host's Node runtime.
@@ -28,15 +31,41 @@ export interface GatewayDiagnostic {
   path?: string;
   line?: number;
   column?: number;
+  generatedFile?: string | null;
+  generatedLine?: number | null;
+  text?: string;
 }
 
 export interface GatewayConfig {
   loadedAt?: string | null;
+  sources?: string[];
   errors: string[];
   warnings?: string[];
   diagnostics?: GatewayDiagnostic[];
+  expressions?: number;
   expressionGeneration?: number | null;
-  apis?: { id: string; name: string; operations: unknown[] }[];
+  generatedPath?: string | null;
+  apis?: ApiInfo[];
+  products?: { id: string; name: string; state: string; apis: string[] }[];
+  subscriptions?: SubscriptionInfo[];
+  policyNames?: string[];
+  disabledInSettings?: string[];
+  canMintTokens?: boolean;
+  tokenDefaults?: Record<string, string>;
+}
+
+export interface ExpressionInfo {
+  location: string;
+  file: string;
+  path: string | null;
+  line: number | null;
+  codeLine?: number | null;
+  section: string | null;
+  policy: string;
+  generatedFile: string;
+  generatedLine: number;
+  method: string;
+  isBlock: boolean;
 }
 
 export class GatewayHttpError extends Error {
@@ -107,6 +136,42 @@ export class GatewayClient {
 
   shutdown(): Promise<unknown> {
     return this.request("POST", "/_local/api/shutdown", undefined, 3000);
+  }
+
+  /** The effective policy XML for an operation, with `__source` attributes. */
+  async policy(api: string, op: string, product?: string): Promise<string> {
+    const q = new URLSearchParams({ api, op });
+    if (product) q.set("product", product);
+    return (await this.request<{ xml: string }>("GET", `/_local/api/policy?${q}`)).xml;
+  }
+
+  requestDetail(id: string): Promise<RequestDetail> {
+    return this.request("GET", `/_local/api/requests/${encodeURIComponent(id)}`);
+  }
+
+  clearRequests(): Promise<unknown> {
+    return this.request("DELETE", "/_local/api/requests");
+  }
+
+  async expressions(): Promise<ExpressionInfo[]> {
+    return (await this.request<{ expressions: ExpressionInfo[] }>("GET", "/_local/api/expressions")).expressions;
+  }
+
+  async toggles(): Promise<string[]> {
+    return (await this.request<{ disabled: string[] }>("GET", "/_local/api/toggles")).disabled;
+  }
+
+  async setToggles(disabled: string[]): Promise<string[]> {
+    return (await this.request<{ disabled: string[] }>("PUT", "/_local/api/toggles", { disabled })).disabled;
+  }
+
+  resetRateLimits(): Promise<unknown> {
+    return this.request("POST", "/_local/api/ratelimits/reset");
+  }
+
+  /** Mints a dev token. `body` takes sub, aud, iss, ttl, and extra claims. */
+  async mintToken(body: { sub?: string; aud?: string; iss?: string; ttl?: number; claims?: Record<string, unknown> }): Promise<string> {
+    return (await this.request<{ access_token: string }>("POST", "/_local/token", body)).access_token;
   }
 
   /** A session for an embedded control surface. Returns the page path, such as `/_local/ui?session=...`. */

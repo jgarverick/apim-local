@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 (preview)
+
+- Add the APIM Local view container with four views: Gateway (mode, URL, sources, expression
+  generation, and subscriptions with their keys), APIs (revisions, versions, operations, and their
+  products), Requests (the live feed, with a filter), and Policies (run-time toggles).
+- Open an operation's effective policy as a read-only document, with each line's source file and line,
+  color-coded by scope, and Go to Definition to the source policy.
+- Open a request's detail with its policy trace and the four stage snapshots, and replay it or copy it as
+  curl or as a `.http` request.
+- Show the gateway's load errors and warnings in Problems, at the policy file and line, with a link to
+  the generated code for compile errors.
+- Send a request to any operation, with a subscription key, a dev token, and the API's version, and mint
+  dev tokens.
+
 ## 0.1.0 (preview)
 
 - Start, stop, and restart the gateway in local mode (the .NET tool, a DLL, or a project) or Docker
