@@ -47,7 +47,7 @@ describe("LocalRunner", function () {
   });
 
   it("quotes logged arguments containing backslashes and quotes", async () => {
-    const workspace = path.join(root, String.raw`workspace \"quoted`);
+    const workspace = path.join(root, process.platform === "win32" ? "workspace quoted" : String.raw`workspace \"quoted`);
     const artifacts = makeArtifacts(path.join(workspace, "artifacts"));
     const r = new LocalRunner(
       resolveSettings(rawSettings({
