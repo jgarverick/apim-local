@@ -46,6 +46,25 @@ describe("LocalRunner", function () {
     assert.ok(!isRunning(info.processId), "the gateway process is gone");
   });
 
+  it("quotes logged arguments containing backslashes and quotes", async () => {
+    const workspace = path.join(root, String.raw`workspace \"quoted`);
+    const artifacts = makeArtifacts(path.join(workspace, "artifacts"));
+    const r = new LocalRunner(
+      resolveSettings(rawSettings({
+        artifactsPath: artifacts,
+        local: { gateway: FAKE, dotnetPath: process.execPath },
+      }), workspace),
+      0,
+      host,
+    );
+    await r.start();
+    try {
+      assert.ok(lines.some(line => line.includes(JSON.stringify(artifacts))));
+    } finally {
+      await r.stop();
+    }
+  });
+
   it("requires the key it generated", async () => {
     const r = runner();
     const c = await r.start();

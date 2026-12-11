@@ -118,5 +118,5 @@ export class LocalRunner implements Runner {
 }
 
 function quote(arg: string): string {
-  return /[\s"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg;
+  return /[\s"\\]/.test(arg) ? JSON.stringify(arg) : arg;
 }
