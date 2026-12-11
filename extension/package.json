@@ -573,6 +573,19 @@
       {
         "language": "xml"
       }
+    ],
+    "grammars": [
+      {
+        "scopeName": "source.apim-policy-expression.injection",
+        "path": "./syntaxes/policy-expressions.tmLanguage.json",
+        "injectTo": [
+          "text.xml"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.policy-expression.inline.cs": "csharp",
+          "meta.embedded.policy-expression.block.cs": "csharp"
+        }
+      }
     ]
   },
   "scripts": {

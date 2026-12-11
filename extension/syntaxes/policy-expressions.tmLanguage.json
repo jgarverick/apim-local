@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "APIM policy expressions",
+  "scopeName": "source.apim-policy-expression.injection",
+  "comment": "Highlights the C# in APIM policy expressions, @(...) and @{...}, in XML files, both in attribute values and in element text. The injection matches before the XML grammar's own rules, so quotes and angle brackets inside an expression don't end the attribute or start a tag.",
+  "injectionSelector": "L:text.xml -comment -meta.embedded.policy-expression",
+  "patterns": [
+    { "include": "#statements" },
+    { "include": "#expression" }
+  ],
+  "repository": {
+    "expression": {
+      "name": "meta.embedded.policy-expression.inline.cs",
+      "begin": "(@)(\\()",
+      "beginCaptures": {
+        "1": { "name": "keyword.operator.policy-expression.cs" },
+        "2": { "name": "punctuation.parenthesis.open.cs" }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.parenthesis.close.cs" }
+      },
+      "contentName": "source.cs",
+      "patterns": [
+        { "include": "#xml-entity" },
+        { "include": "source.cs#expression" }
+      ]
+    },
+    "statements": {
+      "name": "meta.embedded.policy-expression.block.cs",
+      "begin": "(@)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.operator.policy-expression.cs" },
+        "2": { "name": "punctuation.curlybrace.open.cs" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.curlybrace.close.cs" }
+      },
+      "contentName": "source.cs",
+      "patterns": [
+        { "include": "#xml-entity" },
+        { "include": "source.cs#statement" }
+      ]
+    },
+    "xml-entity": {
+      "comment": "Escaped characters such as &quot; and &lt;, which the gateway unescapes before compiling.",
+      "name": "constant.character.entity.xml",
+      "match": "&(?:quot|apos|lt|gt|amp|#[0-9]+|#x[0-9a-fA-F]+);"
+    }
+  }
+}
