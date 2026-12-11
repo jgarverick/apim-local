@@ -67,6 +67,35 @@ Please run the build and relevant checks for your changes before opening a pull
 request. Include the commands you ran and their results in the pull request
 description.
 
+## Continuous integration
+
+GitHub Actions builds the .NET 10 solution and runs the identity, OAuth, and sample smoke
+tests on pushes and pull requests. The pull-request review agent uses
+[GitHub Agentic Workflows](https://github.github.com/gh-aw/) and posts non-blocking review
+feedback. Configure `COPILOT_GITHUB_TOKEN` as a repository Actions secret with access to
+Copilot before enabling the agent. By default, the agent runs only for pull requests from
+the same repository. After editing its Markdown source, run `gh aw compile pr-review` and
+commit the regenerated lock file.
+
+## Screenshots
+
+`docs/images` holds screenshots of the control surface and the extension, in dark and light themes,
+for docs and posts. To capture them again after a UI change:
+
+1.  Set up a workspace with an `artifacts` folder and `apim-local.yaml`, such as a copy of `config/`
+    and the sample settings. The folder name appears in the images.
+1.  For the control surface, start the gateway against it, then run
+    `python3 scripts/screenshots.py`. It needs Playwright for Python and Chrome or Chromium.
+1.  For the extension, install the `apim-local` tool so it's on `PATH`, run the extension's
+    integration tests once so VS Code is downloaded, and then run this from `extension/`:
+
+    ```bash
+    npm run build && npx vsce package --no-dependencies
+    npm run screenshots -- --workspace /path/to/workspace --theme dark --vsix apim-local-*.vsix
+    ```
+
+    Run it as a normal user, and under `xvfb-run` on Linux without a display.
+
 ## Pull requests
 
 - Use a clear, descriptive title and explain the problem and solution.
