@@ -229,7 +229,7 @@ try {
   await sleep(1500);
   await park();
 
-  if (only.includes("send")) await record("send-request", async () => {
+  if (only.includes("send")) {await record("send-request", async () => {
     await sleep(800);
     await sendRequest();
     await page.locator(".tabs-container .tab", { hasText: "GET /shop/orders/42" }).first().waitFor({ timeout: 15000 });
@@ -237,13 +237,13 @@ try {
     // A step's source opens the policy at that line.
     if (await clickInWebview("apis/shop/operations/get-order/policy.xml:9")) await sleep(2500);
     await park();
-  });
+  });}
   await page.locator(".tabs-container .tab", { hasText: "policy.xml" }).first().click();
   await runCommand("View: Close Other Editors in Group", { slow: false });
   await park();
   await sleep(1000);
 
-  if (only.includes("reload")) await record("hot-reload", async () => {
+  if (only.includes("reload")) {await record("hot-reload", async () => {
     await sleep(800);
     // Break the expression: MatchedParameters becomes MatchedParameter.
     await page.keyboard.press("Control+G");
@@ -272,12 +272,12 @@ try {
     await page.locator(".squiggly-error").first().waitFor({ state: "detached", timeout: 20000 });
     await park();
     await sleep(1200);
-  });
+  });}
   fs.writeFileSync(policyFile, original);
   await runCommand("View: Hide Panel", { slow: false });
   await sleep(1500);
 
-  if (only.includes("debug")) await record("debugging", async ({ pause, resume }) => {
+  if (only.includes("debug")) {await record("debugging", async ({ pause, resume }) => {
     await sleep(800);
     // A breakpoint on the policy's expression.
     const line = original.split(/\r?\n/).findIndex(l => l.includes('set-variable name="orderId"')) + 1;
@@ -318,7 +318,7 @@ try {
     await page.locator(".tabs-container .tab", { hasText: "GET /shop/orders/42" }).first().waitFor({ timeout: 15000 });
     await park();
     await sleep(1500);
-  });
+  });}
 } finally {
   fs.writeFileSync(policyFile, original);
   await app.close().catch(() => undefined);
