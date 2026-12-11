@@ -2,8 +2,7 @@
   "name": "apim-local",
   "displayName": "APIM Local",
   "description": "Run, inspect, and debug a local Azure API Management gateway built from your APIOps artifacts.",
-  "version": "0.3.0",
-  "preview": true,
+  "version": "1.0.0",
   "publisher": "jgarverick",
   "author": "Josh Garverick",
   "license": "MIT",
@@ -196,6 +195,12 @@
         "title": "Clear Requests",
         "category": "APIM Local",
         "icon": "$(clear-all)"
+      },
+      {
+        "command": "apimLocal.exportHttpFile",
+        "title": "Export as .http File",
+        "category": "APIM Local",
+        "icon": "$(export)"
       }
     ],
     "menus": {
@@ -266,6 +271,10 @@
         },
         {
           "command": "apimLocal.openControlSurface",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.exportHttpFile",
           "when": "apimLocal.running"
         }
       ],
@@ -371,6 +380,16 @@
           "command": "apimLocal.sendRequest",
           "when": "view == apimLocal.apis && viewItem == operation",
           "group": "2_send@1"
+        },
+        {
+          "command": "apimLocal.exportHttpFile",
+          "when": "view == apimLocal.apis && viewItem == api",
+          "group": "3_export@1"
+        },
+        {
+          "command": "apimLocal.exportHttpFile",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "3_export@1"
         },
         {
           "command": "apimLocal.replayRequest",
@@ -520,6 +539,11 @@
           "default": "http://127.0.0.1:8080",
           "scope": "resource",
           "description": "The gateway to attach to."
+        },
+        "apimLocal.codeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show **Effective policy**, **Generated code**, **Send request**, and **Debug** above each operation's `policy.xml`."
         }
       }
     },
@@ -573,6 +597,25 @@
       {
         "language": "xml"
       }
+    ],
+    "grammars": [
+      {
+        "scopeName": "source.apim-policy-expression.injection",
+        "path": "./syntaxes/policy-expressions.tmLanguage.json",
+        "injectTo": [
+          "text.xml"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.policy-expression.inline.cs": "csharp",
+          "meta.embedded.policy-expression.block.cs": "csharp"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "xml",
+        "path": "./snippets/policies.code-snippets"
+      }
     ]
   },
   "scripts": {
@@ -600,8 +643,13 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.0.0",
     "mocha": "^12.0.3",
+    "ovsx": "^1.5.0",
     "playwright-core": "^1.65.2",
     "typescript": "~6.0.0",
     "typescript-eslint": "^8.75.0"
+  },
+  "overrides": {
+    "glob": "^15.0.3",
+    "minimatch": "^11.0.12"
   }
 }

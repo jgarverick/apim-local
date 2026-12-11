@@ -2,7 +2,7 @@
 # TARGETARCH, so multi-architecture builds don't run the SDK under emulation.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
-ARG VERSION=0.1.0
+ARG VERSION=1.0.0
 WORKDIR /src
 COPY src/ApimLocal.Gateway/ApimLocal.Gateway.csproj src/ApimLocal.Gateway/
 RUN dotnet restore src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -a $TARGETARCH

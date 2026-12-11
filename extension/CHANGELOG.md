@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0
+
+- Highlight the C# in policy expressions, `@(...)` and `@{...}`, in XML files.
+- Add snippets for a policy document and for each statement the gateway runs, such as `set-header`,
+  `choose`, `validate-jwt`, and `rate-limit-by-key`.
+- Add CodeLens above each operation's policy: Effective policy, Generated code, Send request, and Debug.
+  The `apimLocal.codeLens.enabled` setting turns them off.
+- Export an API or an operation as a `.http` file, with the subscription key, an optional dev token, and
+  the URL parameters as variables, from the APIs view or the Command Palette.
+- Release the extension from the same version tag as the .NET tool and the container image, to the
+  Visual Studio Marketplace and Open VSX.
+
 ## 0.3.0 (preview)
 
 - Debug policy expressions with **APIM Local: Debug Gateway**: set breakpoints in the policy XML,

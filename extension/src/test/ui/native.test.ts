@@ -110,6 +110,14 @@ describe("APIM Local in the VS Code UI", function () {
     await vs.page.waitForFunction(() => (document.querySelector(".tabs-container .tab.active")?.getAttribute("aria-label") ?? "").startsWith("policy.xml"), null, { timeout: 10000 });
   });
 
+  it("CodeLens above the operation policy shows its actions and opens the generated code", async () => {
+    const lens = vs.page.locator(".monaco-editor .codelens-decoration").first();
+    await lens.waitFor({ timeout: 15000 });
+    assert.strictEqual((await lens.innerText()).replace(/\s+/g, " ").trim(), "Effective policy | Generated code | Send request | Debug");
+    await lens.locator("a", { hasText: "Generated code" }).click();
+    await vs.page.waitForFunction(() => /\.cs\b/.test(document.querySelector(".tabs-container .tab.active")?.getAttribute("aria-label") ?? ""), null, { timeout: 10000 });
+  });
+
   it("the Requests view shows the request and filters by status", async () => {
     await vs.row("Requests", "200 GET /shop/orders/42").waitFor();
     await vs.titleAction("Requests", "Filter Requests");
