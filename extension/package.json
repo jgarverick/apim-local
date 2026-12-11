@@ -585,6 +585,7 @@
     "test:integration": "npm run build && npm run compile-tests && vscode-test --label integration",
     "package": "vsce package --no-dependencies",
     "screenshots": "node scripts/screenshots.mjs",
+    "demos": "node scripts/demos.mjs",
     "vscode:prepublish": "npm run typecheck && node esbuild.mjs --production",
     "test:ui": "npm run build && npm run compile-tests && mocha --config .mocharc-ui.json",
     "test:debug": "npm run build && npm run compile-tests && vscode-test --label debug"
