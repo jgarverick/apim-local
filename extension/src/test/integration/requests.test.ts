@@ -6,6 +6,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import type { Status } from "../../controller";
 import { RequestDetail, toCurl, toHttpFile } from "../../core/requests";
+import { samePath } from "../../core/sources";
 import type { ApimLocalApi } from "../../extension";
 import { HttpRequest, parseHttpFile } from "../httpText";
 
@@ -107,7 +108,9 @@ suite("Export and replay requests", function () {
     const requests = parseHttpFile(text);
     assert.strictEqual(requests.length, 1);
     assert.deepStrictEqual(await fetchRequest(requests[0]), result);
-    assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, file, "The file opens after the export.");
+    // VS Code reports a lower-case drive letter on Windows.
+    const open = vscode.window.activeTextEditor?.document.uri.fsPath ?? "";
+    assert.ok(samePath(open, file), `The file opens after the export: ${open}`);
   });
 
   test("an exported API has every operation, and each one succeeds", async () => {
