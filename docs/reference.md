@@ -12,9 +12,9 @@ tools, and the management key that protects its management API.
 | `GET /_local/api/expressions` | Every compiled expression in the current generation: its policy file, full path, and line, section, policy, generated file and line, full method name, and whether it's an `@{...}` block. |
 | `POST /_local/api/ui-session` | Returns a session, and the page path `/_local/ui?session=...`, for an embedded control surface. Needs the management key when one is set. For details, see [Management key](#management-key). |
 | `POST /_local/api/shutdown` | Stops the gateway cleanly, after in-flight requests finish. Returns `202`. |
-| `GET /_local/ui` | The control surface. |
+| `GET /_local/ui` | The control surface. `GET /_local` redirects to it. |
 | `GET /_local/status` | Sources, routes, products, subscriptions, users, groups, warnings, and load errors. Same as `/_local/api/config`, which also returns `diagnostics`: each error and warning with its severity, code, message, file, full path, line, column, and, for expression compile errors, the generated file and line. |
-| `POST /_local/reload` | Reloads on demand. |
+| `POST /_local/reload` | Reloads on demand. `POST /_local/api/reload` is an alias that the control surface uses. Both return `{ "reloaded": <bool>, "errors": [...] }`. |
 | `GET /_local/token` | Mints an HS256 token signed with the `jwt-signing-key` named value. Query parameters: `sub`, `aud`, `iss`, `roles`, `scp`, and `ttl` (a negative value mints an expired token). |
 | `POST /_local/token` | Same, with a JSON body: `{ "sub", "aud", "iss", "ttl", "claims": { ... } }`. |
 | `POST /_local/oauth/token` | Opt-in OAuth emulator for client credentials and local JWT token exchange. |
