@@ -45,6 +45,8 @@ public sealed class GatewayPipeline
         var started = System.Diagnostics.Stopwatch.StartNew();
         var method = http.Request.Method.ToUpperInvariant();
         var path = http.Request.Path.HasValue ? http.Request.Path.Value! : "/";
+        var logMethod = method.Replace("\r", string.Empty).Replace("\n", string.Empty);
+        var logPath = path.Replace("\r", string.Empty).Replace("\n", string.Empty);
         var record = new RequestRecord
         {
             Method = method,
@@ -68,7 +70,7 @@ public sealed class GatewayPipeline
         {
             record.ApiId = api?.Id;
             var what = api is null ? "No API matched the path" : $"No operation in {api.Id} matched the method and path";
-            _logger.LogInformation("{Method} {Path} → 404 ({What})", method, path, what);
+            _logger.LogInformation("{Method} {Path} → 404 ({What})", logMethod, logPath, what);
             await RejectAsync(http, record, started, 404, "Resource not found", what);
             return;
         }
@@ -87,7 +89,7 @@ public sealed class GatewayPipeline
                 ? "Access denied due to invalid subscription key. Make sure to provide a valid key for an active subscription."
                 : "Access denied due to missing subscription key. Make sure to include subscription key when making requests to an API.";
             var outcome = hasKey ? "Invalid subscription key" : "Missing subscription key";
-            _logger.LogInformation("{Method} {Path} → 401 ({Reason})", method, path, outcome);
+            _logger.LogInformation("{Method} {Path} → 401 ({Reason})", logMethod, logPath, outcome);
             await RejectAsync(http, record, started, 401, message, outcome);
             return;
         }
@@ -142,7 +144,7 @@ public sealed class GatewayPipeline
         _log.Add(record);
 
         _logger.LogInformation("{Method} {Path} → {Status} in {Elapsed:0}ms [{Api}/{Operation}]{Error}",
-            method, path, context.Response.StatusCode, context.Elapsed.TotalMilliseconds, match.Api.Id, match.Operation.Id,
+            logMethod, logPath, context.Response.StatusCode, context.Elapsed.TotalMilliseconds, match.Api.Id, match.Operation.Id,
             context.LastError is { } e ? $" {e.Source}: {e.Reason}" : string.Empty);
     }
 
