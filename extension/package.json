@@ -196,6 +196,12 @@
         "title": "Clear Requests",
         "category": "APIM Local",
         "icon": "$(clear-all)"
+      },
+      {
+        "command": "apimLocal.exportHttpFile",
+        "title": "Export as .http File",
+        "category": "APIM Local",
+        "icon": "$(export)"
       }
     ],
     "menus": {
@@ -266,6 +272,10 @@
         },
         {
           "command": "apimLocal.openControlSurface",
+          "when": "apimLocal.running"
+        },
+        {
+          "command": "apimLocal.exportHttpFile",
           "when": "apimLocal.running"
         }
       ],
@@ -371,6 +381,16 @@
           "command": "apimLocal.sendRequest",
           "when": "view == apimLocal.apis && viewItem == operation",
           "group": "2_send@1"
+        },
+        {
+          "command": "apimLocal.exportHttpFile",
+          "when": "view == apimLocal.apis && viewItem == api",
+          "group": "3_export@1"
+        },
+        {
+          "command": "apimLocal.exportHttpFile",
+          "when": "view == apimLocal.apis && viewItem == operation",
+          "group": "3_export@1"
         },
         {
           "command": "apimLocal.replayRequest",

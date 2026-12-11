@@ -53,7 +53,7 @@ Select **APIM Local** in the activity bar for four views of the running gateway:
 | View | Shows | Actions |
 | --- | --- | --- |
 | **Gateway** | Mode and URL, sources, the expression generation, and subscriptions with their keys | Start, stop, restart, reload, open the control surface, copy a key, mint a dev token, reset rate limits |
-| **APIs** | Each API with its route, revision, and version, then its operations as `GET /orders/{orderId}`, then their products | Open the effective policy, the policy file, or the generated code, and send a request |
+| **APIs** | Each API with its route, revision, and version, then its operations as `GET /orders/{orderId}`, then their products | Open the effective policy, the policy file, or the generated code, send a request, and export requests as a `.http` file |
 | **Requests** | The live request feed, newest first: status, method, path, API, operation, time | Filter by text or status class (`4xx`), open a request's detail, replay it, copy it as curl or as a `.http` request |
 | **Policies** | Every policy statement in the configuration, with a checkbox each | Turn a policy off until the gateway restarts, the same as the control surface's **Controls** |
 
@@ -90,6 +90,15 @@ when you save, so fixing a problem and saving clears it.
 parameters, a subscription key, and whether to mint a dev token, and for a body when the method takes
 one. It adds the API's version in the header or query string the API is versioned by, then opens the
 request's detail. **APIM Local: Mint a Dev Token** copies a token with the subject and roles you enter.
+
+To keep requests, right-click an API or an operation in the **APIs** view and select **Export as .http
+File**. The file has a request for each operation, with the gateway URL, the subscription key, a dev
+token if you want one, and each URL parameter as variables at the top, so you change them in one place.
+Parameters start with the values you last sent. Send the requests with the
+[REST Client](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) extension, or open
+the file in Visual Studio. Dev tokens expire, so mint a new one when requests start returning `401`.
+For a request you already sent, **Copy as curl** and **Copy as .http** in the **Requests** view and the
+request's detail copy it exactly as it went.
 
 ![Sending a request, then opening a policy step from its trace](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-demo-send-request.gif)
 
@@ -171,7 +180,7 @@ Paths can use `${workspaceFolder}`, `${userHome}`, and `${env:NAME}`.
 All commands are under **APIM Local** in the Command Palette, including **Start Gateway**, **Stop
 Gateway**, **Restart Gateway**, **Attach to a Running Gateway**, **Reload Configuration**, **Open Control
 Surface**, **Debug Gateway**, **Open Effective Policy**, **Open Policy File**, **Open Generated Code**, **Send Request**,
-**Mint a Dev Token**, **Reset Rate Limits**, **Show Output**, and **Forget the Attach Management Key**.
+**Export as .http File**, **Mint a Dev Token**, **Reset Rate Limits**, **Show Output**, and **Forget the Attach Management Key**.
 Commands that need a running gateway appear only while it runs.
 
 ## Security

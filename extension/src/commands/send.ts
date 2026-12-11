@@ -17,7 +17,10 @@ export interface SendRequestArgs {
   show?: boolean;
 }
 
-const MEMO = "apimLocal.sendRequest.last";
+/** Where the last request to each operation is remembered, by `<api id>/<operation id>`. */
+export const REMEMBERED_REQUESTS = "apimLocal.sendRequest.last";
+export interface RememberedRequest { params?: Record<string, string>; subscription?: string; token?: boolean }
+const MEMO = REMEMBERED_REQUESTS;
 
 /**
  * Sends a request to an operation: picks the operation, fills its template parameters, chooses a
@@ -48,7 +51,7 @@ export async function sendRequest(controller: GatewayController, memento: vscode
     op = pick.op;
   }
 
-  const last = memento.get<Record<string, { params?: Record<string, string>; subscription?: string; token?: boolean }>>(MEMO, {});
+  const last = memento.get<Record<string, RememberedRequest>>(MEMO, {});
   const remembered = last[`${api.id}/${op.id}`] ?? {};
 
   const params: Record<string, string> = { ...args.params };

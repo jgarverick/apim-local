@@ -7,6 +7,8 @@
   `choose`, `validate-jwt`, and `rate-limit-by-key`.
 - Add CodeLens above each operation's policy: Effective policy, Generated code, Send request, and Debug.
   The `apimLocal.codeLens.enabled` setting turns them off.
+- Export an API or an operation as a `.http` file, with the subscription key, an optional dev token, and
+  the URL parameters as variables, from the APIs view or the Command Palette.
 
 ## 0.3.0 (preview)
 

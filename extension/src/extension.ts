@@ -4,6 +4,7 @@ import { GatewayController } from "./controller";
 import { operationPolicyCandidates } from "./core/operations";
 import { RequestDetail, RequestSummary, toCurl, toHttpFile } from "./core/requests";
 import { resolveArtifactPath, samePath } from "./core/sources";
+import { ExportHttpArgs, exportHttpFile } from "./commands/export";
 import { SendRequestArgs, mintToken, sendRequest } from "./commands/send";
 import { GatewayDebugger } from "./debug/debugger";
 import { EffectivePolicyProvider, POLICY_SCHEME, effectivePolicyUri } from "./editors/effectivePolicy";
@@ -125,6 +126,13 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
       return sendRequest(c, context.workspaceState, args);
     }),
     vscode.commands.registerCommand("apimLocal.mintToken", () => mintToken(c, context.workspaceState)),
+    vscode.commands.registerCommand("apimLocal.exportHttpFile", (arg?: ApisNode | ExportHttpArgs) => {
+      if (arg && "kind" in arg) {
+        if (arg.kind === "product") return exportHttpFile(c, context.workspaceState, { kind: "operation", api: arg.api, op: arg.op });
+        return exportHttpFile(c, context.workspaceState, arg.kind === "api" ? { kind: "api", api: arg.api } : { kind: "operation", api: arg.api, op: arg.op });
+      }
+      return exportHttpFile(c, context.workspaceState, undefined, arg ?? {});
+    }),
     vscode.commands.registerCommand("apimLocal.resetRateLimits", async () => {
       await c.gateway?.resetRateLimits();
       vscode.window.setStatusBarMessage("$(check) APIM Local: rate-limit counters reset", 3000);
