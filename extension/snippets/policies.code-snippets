@@ -1,0 +1,232 @@
+{
+  "policies": {
+    "prefix": ["policies", "apim-policies"],
+    "description": "APIM policy document with inbound, backend, outbound, and on-error sections",
+    "body": [
+      "<policies>",
+      "\t<inbound>",
+      "\t\t<base />",
+      "\t\t$0",
+      "\t</inbound>",
+      "\t<backend>",
+      "\t\t<base />",
+      "\t</backend>",
+      "\t<outbound>",
+      "\t\t<base />",
+      "\t</outbound>",
+      "\t<on-error>",
+      "\t\t<base />",
+      "\t</on-error>",
+      "</policies>"
+    ]
+  },
+  "set-header": {
+    "prefix": ["set-header", "apim-set-header"],
+    "description": "APIM: add, replace, or remove a header",
+    "body": [
+      "<set-header name=\"${1:x-header}\" exists-action=\"${2|override,skip,append,delete|}\">",
+      "\t<value>${3:@(context.RequestId.ToString())}</value>",
+      "</set-header>$0"
+    ]
+  },
+  "set-query-parameter": {
+    "prefix": ["set-query-parameter", "apim-set-query-parameter"],
+    "description": "APIM: add, replace, or remove a query string parameter",
+    "body": [
+      "<set-query-parameter name=\"${1:api-version}\" exists-action=\"${2|override,skip,append,delete|}\">",
+      "\t<value>${3:2024-01-01}</value>",
+      "</set-query-parameter>$0"
+    ]
+  },
+  "set-variable": {
+    "prefix": ["set-variable", "apim-set-variable"],
+    "description": "APIM: store a value in context.Variables",
+    "body": [
+      "<set-variable name=\"${1:name}\" value=\"${2:@(context.Request.Headers.GetValueOrDefault(\"x-request-id\", \"\"))}\" />$0"
+    ]
+  },
+  "set-body": {
+    "prefix": ["set-body", "apim-set-body"],
+    "description": "APIM: set the request or response body with a statement block",
+    "body": [
+      "<set-body>@{",
+      "\t${1:var body = context.Request.Body.As<JObject>(preserveContent: true);}",
+      "\t${2:return body.ToString();}",
+      "}</set-body>$0"
+    ]
+  },
+  "set-status": {
+    "prefix": ["set-status", "apim-set-status"],
+    "description": "APIM: set the HTTP status code",
+    "body": [
+      "<set-status code=\"${1:200}\" reason=\"${2:OK}\" />$0"
+    ]
+  },
+  "set-method": {
+    "prefix": ["set-method", "apim-set-method"],
+    "description": "APIM: change the request's HTTP method",
+    "body": [
+      "<set-method>${1|GET,POST,PUT,PATCH,DELETE|}</set-method>$0"
+    ]
+  },
+  "choose": {
+    "prefix": ["choose", "apim-choose"],
+    "description": "APIM: run policies conditionally",
+    "body": [
+      "<choose>",
+      "\t<when condition=\"${1:@(context.Request.Method == \"GET\")}\">",
+      "\t\t$2",
+      "\t</when>",
+      "\t<otherwise>",
+      "\t\t$3",
+      "\t</otherwise>",
+      "</choose>$0"
+    ]
+  },
+  "return-response": {
+    "prefix": ["return-response", "apim-return-response"],
+    "description": "APIM: stop the pipeline and return a response",
+    "body": [
+      "<return-response>",
+      "\t<set-status code=\"${1:404}\" reason=\"${2:Not Found}\" />",
+      "\t<set-header name=\"Content-Type\" exists-action=\"override\">",
+      "\t\t<value>application/json</value>",
+      "\t</set-header>",
+      "\t<set-body>${3:{\"error\": \"Not found\"\\}}</set-body>",
+      "</return-response>$0"
+    ]
+  },
+  "mock-response": {
+    "prefix": ["mock-response", "apim-mock-response"],
+    "description": "APIM: return the operation's sample response without calling the backend",
+    "body": [
+      "<mock-response status-code=\"${1:200}\" content-type=\"${2:application/json}\" />$0"
+    ]
+  },
+  "rewrite-uri": {
+    "prefix": ["rewrite-uri", "apim-rewrite-uri"],
+    "description": "APIM: rewrite the backend URL path",
+    "body": [
+      "<rewrite-uri template=\"${1:/v2/orders/{orderId\\}}\" copy-unmatched-params=\"${2|true,false|}\" />$0"
+    ]
+  },
+  "set-backend-service": {
+    "prefix": ["set-backend-service", "apim-set-backend-service"],
+    "description": "APIM: send the request to a different backend",
+    "body": [
+      "<set-backend-service base-url=\"${1:http://localhost:5000}\" />$0"
+    ]
+  },
+  "forward-request": {
+    "prefix": ["forward-request", "apim-forward-request"],
+    "description": "APIM: forward the request to the backend",
+    "body": [
+      "<forward-request timeout=\"${1:60}\" />$0"
+    ]
+  },
+  "validate-jwt": {
+    "prefix": ["validate-jwt", "apim-validate-jwt"],
+    "description": "APIM: require a valid JWT in a header",
+    "body": [
+      "<validate-jwt header-name=\"${1:Authorization}\" require-scheme=\"${2:Bearer}\"",
+      "\t\tfailed-validation-httpcode=\"401\" failed-validation-error-message=\"${3:Unauthorized. Access token is missing or invalid.}\"",
+      "\t\toutput-token-variable-name=\"${4:jwt}\">",
+      "\t<issuer-signing-keys>",
+      "\t\t<key>${5:{{jwt-signing-key\\}\\}}</key>",
+      "\t</issuer-signing-keys>",
+      "\t<audiences>",
+      "\t\t<audience>${6:{{jwt-audience\\}\\}}</audience>",
+      "\t</audiences>",
+      "\t<issuers>",
+      "\t\t<issuer>${7:{{jwt-issuer\\}\\}}</issuer>",
+      "\t</issuers>",
+      "</validate-jwt>$0"
+    ]
+  },
+  "check-header": {
+    "prefix": ["check-header", "apim-check-header"],
+    "description": "APIM: reject requests without an expected header value",
+    "body": [
+      "<check-header name=\"${1:Content-Type}\" failed-check-httpcode=\"${2:415}\"",
+      "\t\tfailed-check-error-message=\"${3:Content-Type must be application/json}\" ignore-case=\"true\">",
+      "\t<value>${4:application/json}</value>",
+      "</check-header>$0"
+    ]
+  },
+  "rate-limit-by-key": {
+    "prefix": ["rate-limit-by-key", "apim-rate-limit-by-key"],
+    "description": "APIM: limit calls per key, such as per subscription or client IP",
+    "body": [
+      "<rate-limit-by-key calls=\"${1:10}\" renewal-period=\"${2:60}\"",
+      "\t\tcounter-key=\"${3:@(context.Subscription.Id)}\"",
+      "\t\tremaining-calls-header-name=\"${4:x-ratelimit-remaining}\" />$0"
+    ]
+  },
+  "rate-limit": {
+    "prefix": ["rate-limit", "apim-rate-limit"],
+    "description": "APIM: limit calls per subscription",
+    "body": [
+      "<rate-limit calls=\"${1:10}\" renewal-period=\"${2:60}\" />$0"
+    ]
+  },
+  "ip-filter": {
+    "prefix": ["ip-filter", "apim-ip-filter"],
+    "description": "APIM: allow or deny client IP addresses",
+    "body": [
+      "<ip-filter action=\"${1|allow,forbid|}\">",
+      "\t<address>${2:127.0.0.1}</address>",
+      "</ip-filter>$0"
+    ]
+  },
+  "cors": {
+    "prefix": ["cors", "apim-cors"],
+    "description": "APIM: allow cross-origin calls from a browser",
+    "body": [
+      "<cors allow-credentials=\"${1|false,true|}\">",
+      "\t<allowed-origins>",
+      "\t\t<origin>${2:http://localhost:3000}</origin>",
+      "\t</allowed-origins>",
+      "\t<allowed-methods>",
+      "\t\t<method>${3:GET}</method>",
+      "\t\t<method>${4:POST}</method>",
+      "\t</allowed-methods>",
+      "\t<allowed-headers>",
+      "\t\t<header>${5:*}</header>",
+      "\t</allowed-headers>",
+      "</cors>$0"
+    ]
+  },
+  "send-request": {
+    "prefix": ["send-request", "apim-send-request"],
+    "description": "APIM: call another service and keep its response in a variable",
+    "body": [
+      "<send-request mode=\"new\" response-variable-name=\"${1:lookup}\" timeout=\"${2:20}\" ignore-error=\"${3|false,true|}\">",
+      "\t<set-url>${4:http://localhost:5000/lookup}</set-url>",
+      "\t<set-method>${5|GET,POST|}</set-method>",
+      "</send-request>$0"
+    ]
+  },
+  "cache-lookup-value": {
+    "prefix": ["cache-lookup-value", "apim-cache-lookup-value"],
+    "description": "APIM: read a value from the cache into a variable",
+    "body": [
+      "<cache-lookup-value key=\"${1:lookup-key}\" variable-name=\"${2:cachedValue}\" />$0"
+    ]
+  },
+  "cache-store-value": {
+    "prefix": ["cache-store-value", "apim-cache-store-value"],
+    "description": "APIM: store a value in the cache",
+    "body": [
+      "<cache-store-value key=\"${1:lookup-key}\" value=\"${2:@((string)context.Variables[\"cachedValue\"])}\" duration=\"${3:300}\" />$0"
+    ]
+  },
+  "trace": {
+    "prefix": ["trace", "apim-trace"],
+    "description": "APIM: add a message to the request trace",
+    "body": [
+      "<trace source=\"${1:policy}\" severity=\"${2|information,verbose,error|}\">",
+      "\t<message>${3:@(\"Request \" + context.RequestId)}</message>",
+      "</trace>$0"
+    ]
+  }
+}

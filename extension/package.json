@@ -586,6 +586,12 @@
           "meta.embedded.policy-expression.block.cs": "csharp"
         }
       }
+    ],
+    "snippets": [
+      {
+        "language": "xml",
+        "path": "./snippets/policies.code-snippets"
+      }
     ]
   },
   "scripts": {

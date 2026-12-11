@@ -1,8 +1,12 @@
 import * as assert from "assert";
+import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { GatewayClient } from "../../core/client";
+import { parseReadyLine } from "../../core/ready";
+import { expand, loadSnippets } from "../snippetText";
 
 /** A token from VS Code's internal tokenizer: its text and its space-separated TextMate scopes. */
 interface Token { c: string; t: string }
@@ -88,5 +92,73 @@ suite("Policy authoring", function () {
   test("escaped quotes in an expression are XML entities", () => {
     assert.match(scopes("&quot;"), /constant\.character\.entity\.xml/);
     assert.match(scopes("+"), /source\.cs/);
+  });
+});
+
+suite("Policy snippets in the gateway", function () {
+  this.timeout(120000);
+  let gateway: ChildProcess | undefined;
+  let client: GatewayClient;
+  let artifacts: string;
+
+  suiteSetup(async () => {
+    assert.ok(process.env.APIM_LOCAL_GATEWAY, "Set APIM_LOCAL_GATEWAY to the built ApimLocal.Gateway.dll.");
+    const repo = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, "../../..").fsPath;
+    artifacts = fs.mkdtempSync(path.join(os.tmpdir(), "apim-local-snippets-"));
+    fs.cpSync(path.join(repo, "config"), artifacts, { recursive: true });
+
+    // Every statement snippet, with its defaults, in one operation's inbound section; forward-request
+    // belongs in backend. The policies snippet is another operation's whole policy.
+    const snippets = loadSnippets();
+    const statements = Object.keys(snippets).filter(n => n !== "policies" && n !== "forward-request");
+    const indent = (text: string) => text.split("\n").map(l => "    " + l).join("\n");
+    const operations = path.join(artifacts, "apis", "shop", "operations");
+    fs.writeFileSync(path.join(operations, "get-order", "policy.xml"), [
+      "<policies>",
+      "  <inbound>",
+      "    <base />",
+      ...statements.map(n => indent(expand(snippets[n].body))),
+      "  </inbound>",
+      "  <backend>",
+      indent(expand(snippets["forward-request"].body)),
+      "  </backend>",
+      "  <outbound>",
+      "    <base />",
+      "  </outbound>",
+      "  <on-error>",
+      "    <base />",
+      "  </on-error>",
+      "</policies>",
+      "",
+    ].join("\n"));
+    fs.writeFileSync(path.join(operations, "list-products", "policy.xml"), expand(snippets.policies.body) + "\n");
+
+    gateway = spawn("dotnet", [process.env.APIM_LOCAL_GATEWAY!, "--port", "0", "--artifacts", artifacts,
+      "--settings", path.join(repo, "apim-local.yaml")], { stdio: ["ignore", "pipe", "inherit"] });
+    const url = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("The gateway didn't start.")), 60000);
+      let buffer = "";
+      gateway!.stdout!.on("data", d => {
+        buffer += d;
+        for (const line of buffer.split("\n")) {
+          const info = parseReadyLine(line);
+          if (info) { clearTimeout(timer); resolve(info.url); }
+        }
+      });
+    });
+    client = new GatewayClient(url);
+  });
+
+  suiteTeardown(() => {
+    gateway?.kill();
+    if (artifacts) fs.rmSync(artifacts, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  });
+
+  test("every snippet loads with no errors or warnings", async () => {
+    const config = await client.config();
+    const ours = (config.diagnostics ?? []).filter(d => /get-order|list-products/.test(`${d.file ?? ""} ${d.path ?? ""}`));
+    assert.deepStrictEqual(config.errors, [], "The configuration loads.");
+    assert.deepStrictEqual(ours.map(d => `${d.severity}: ${d.message}`), []);
+    assert.ok((config.policyNames ?? []).includes("rate-limit-by-key"), "The gateway read the snippets' statements.");
   });
 });
