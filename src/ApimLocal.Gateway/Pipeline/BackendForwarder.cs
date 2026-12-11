@@ -69,7 +69,9 @@ public sealed class BackendForwarder : IDisposable
         http.Request.Headers.Remove("Transfer-Encoding");
         http.Features.Set<IHttpRequestBodyDetectionFeature>(new BodyDetection(body.Length > 0));
 
-        _logger.LogDebug("Forwarding {Method} {Uri}", context.Request.Method, backendUri);
+        var logMethod = context.Request.Method.Replace("\r", string.Empty).Replace("\n", string.Empty);
+        var logUri = backendUri.ToString().Replace("\r", string.Empty).Replace("\n", string.Empty);
+        _logger.LogDebug("Forwarding {Method} {Uri}", logMethod, logUri);
         var error = await _forwarder.SendAsync(context.HttpContext, backendUri.GetLeftPart(UriPartial.Authority), _client, requestConfig, transformer);
         exchange.DurationMs = Math.Round((context.Elapsed - started).TotalMilliseconds, 2);
 
