@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Highlight the C# in policy expressions, `@(...)` and `@{...}`, in XML files.
 - Add snippets for a policy document and for each statement the gateway runs, such as `set-header`,
