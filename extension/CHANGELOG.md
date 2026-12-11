@@ -9,6 +9,8 @@
   The `apimLocal.codeLens.enabled` setting turns them off.
 - Export an API or an operation as a `.http` file, with the subscription key, an optional dev token, and
   the URL parameters as variables, from the APIs view or the Command Palette.
+- Release the extension from the same version tag as the .NET tool and the container image, to the
+  Visual Studio Marketplace and Open VSX.
 
 ## 0.3.0 (preview)
 
