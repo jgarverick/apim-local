@@ -7,6 +7,7 @@ import { resolveArtifactPath, samePath } from "./core/sources";
 import { SendRequestArgs, mintToken, sendRequest } from "./commands/send";
 import { GatewayDebugger } from "./debug/debugger";
 import { EffectivePolicyProvider, POLICY_SCHEME, effectivePolicyUri } from "./editors/effectivePolicy";
+import { POLICY_LENS_SELECTOR, PolicyLensProvider } from "./editors/policyLens";
 import { RequestDetailPanel, replay } from "./editors/requestDetail";
 import { Problems } from "./problems";
 import { ControlSurfacePanel } from "./ui/controlSurface";
@@ -44,6 +45,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
   const effectivePolicies = new EffectivePolicyProvider(c);
   const problems = new Problems(c);
   const gatewayDebugger = new GatewayDebugger(c, context.globalStorageUri);
+  const policyLenses = new PolicyLensProvider(c);
 
   /** The operation from a tree item or command argument, with a picker as the fallback. */
   const operationFrom = async (node?: ApisNode): Promise<ApisNode | undefined> => {
@@ -68,6 +70,8 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
     vscode.window.registerTreeDataProvider("apimLocal.apis", apisView),
     vscode.workspace.registerTextDocumentContentProvider(POLICY_SCHEME, effectivePolicies),
     vscode.languages.registerDefinitionProvider({ scheme: POLICY_SCHEME }, effectivePolicies),
+    policyLenses,
+    vscode.languages.registerCodeLensProvider(POLICY_LENS_SELECTOR, policyLenses),
 
     vscode.commands.registerCommand("apimLocal.start", () => c.start()),
     vscode.commands.registerCommand("apimLocal.stop", () => c.stop()),

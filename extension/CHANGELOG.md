@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Highlight the C# in policy expressions, `@(...)` and `@{...}`, in XML files.
+- Add snippets for a policy document and for each statement the gateway runs, such as `set-header`,
+  `choose`, `validate-jwt`, and `rate-limit-by-key`.
+- Add CodeLens above each operation's policy: Effective policy, Generated code, Send request, and Debug.
+  The `apimLocal.codeLens.enabled` setting turns them off.
+
 ## 0.3.0 (preview)
 
 - Debug policy expressions with **APIM Local: Debug Gateway**: set breakpoints in the policy XML,

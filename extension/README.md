@@ -33,6 +33,19 @@ You need one of these, depending on the mode:
 If a gateway is already running on the configured port, for example one you started from a terminal,
 the extension offers to attach to it instead of starting another.
 
+## Write policies
+
+The extension helps in any `policy.xml` file, whether or not the gateway is running:
+
+- **Expression highlighting.** The C# in `@(...)` and `@{...}` highlights as C#, in attribute values and
+  in element text, and the XML around it stays XML.
+- **Snippets.** Type a statement's name, such as `set-header`, `choose`, `validate-jwt`, or
+  `rate-limit-by-key`, or type `apim-` to list them all. There's one for each statement the gateway
+  runs, and `policies` inserts a whole policy document.
+- **CodeLens.** Above an operation's policy: **Effective policy**, **Generated code** when the policy has
+  expressions, **Send request**, and **Debug**. While the gateway is stopped, the only lens starts it.
+  Turn the lenses off with `apimLocal.codeLens.enabled`.
+
 ## Views
 
 Select **APIM Local** in the activity bar for four views of the running gateway:
@@ -141,6 +154,7 @@ environment:
 | `apimLocal.autoStart` | `false` | Start the gateway when the workspace opens |
 | `apimLocal.generatedPath` | `${workspaceFolder}/.apim-local/generated` | Where generated expression sources go |
 | `apimLocal.debugExpressions` | `true` | Compile expressions without optimizations |
+| `apimLocal.codeLens.enabled` | `true` | Show **Effective policy**, **Generated code**, **Send request**, and **Debug** above each operation's `policy.xml` |
 | `apimLocal.expressionSourceMapping` | `policy` | Where breakpoints go: `policy` for the policy XML, or `generated` for the `.g.cs` files |
 | `apimLocal.env` | `{}` | Extra environment variables for the gateway |
 | `apimLocal.local.gateway` | `tool` | `tool`, or a path to `ApimLocal.Gateway.dll` or its `.csproj` |

@@ -87,3 +87,24 @@ export function operationPolicyCandidates(api: ApiInfo, op: OperationInfo): stri
   const apiFolders = [...new Set([api.name, api.id])];
   return apiFolders.flatMap(a => [...new Set([op.id, op.name])].map(o => `apis/${a}/operations/${o}/policy.xml`));
 }
+
+/**
+ * The operation whose policy file is at `relativePath` under the artifacts folder, such as
+ * `apis/shop/operations/get-order/policy.xml`. The reverse of operationPolicyCandidates.
+ */
+export function operationForPolicyFile(relativePath: string, apis: ApiInfo[]): { api: ApiInfo; op: OperationInfo } | undefined {
+  const m = /^apis\/([^/]+)\/operations\/([^/]+)\/policy\.xml$/i.exec(relativePath.replace(/\\/g, "/").replace(/^\.?\//, ""));
+  if (!m) return undefined;
+  const [, apiFolder, opFolder] = m;
+  for (const api of apis) {
+    if (api.name !== apiFolder && api.id !== apiFolder) continue;
+    const op = api.operations.find(o => o.id === opFolder || o.name === opFolder);
+    if (op) return { api, op };
+  }
+  return undefined;
+}
+
+/** Whether policy XML has an expression, @(...) or @{...}. */
+export function hasPolicyExpression(xml: string): boolean {
+  return /@[({]/.test(xml);
+}

@@ -520,6 +520,11 @@
           "default": "http://127.0.0.1:8080",
           "scope": "resource",
           "description": "The gateway to attach to."
+        },
+        "apimLocal.codeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show **Effective policy**, **Generated code**, **Send request**, and **Debug** above each operation's `policy.xml`."
         }
       }
     },

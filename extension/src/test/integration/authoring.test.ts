@@ -4,7 +4,9 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import type { Status } from "../../controller";
 import { GatewayClient } from "../../core/client";
+import type { ApimLocalApi } from "../../extension";
 import { parseReadyLine } from "../../core/ready";
 import { expand, loadSnippets } from "../snippetText";
 
@@ -160,5 +162,73 @@ suite("Policy snippets in the gateway", function () {
     assert.deepStrictEqual(config.errors, [], "The configuration loads.");
     assert.deepStrictEqual(ours.map(d => `${d.severity}: ${d.message}`), []);
     assert.ok((config.policyNames ?? []).includes("rate-limit-by-key"), "The gateway read the snippets' statements.");
+  });
+});
+
+suite("Policy CodeLens", function () {
+  this.timeout(120000);
+  let api: ApimLocalApi;
+  let operations: string;
+
+  const titles = async (file: string) => {
+    const uri = vscode.Uri.file(file);
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", uri, 10);
+    return lenses.filter(l => l.command?.command.startsWith("apimLocal.")).map(l => l.command!.title);
+  };
+  const waitFor = (status: Status) => new Promise<void>((resolve, reject) => {
+    if (api.controller.current.status === status) return resolve();
+    const timer = setTimeout(() => { sub.dispose(); reject(new Error(`The gateway didn't reach ${status}.`)); }, 90000);
+    const sub = api.controller.onDidChangeState(s => { if (s.status === status) { clearTimeout(timer); sub.dispose(); resolve(); } });
+  });
+
+  suiteSetup(async () => {
+    api = await vscode.extensions.getExtension<ApimLocalApi>("jgarverick.apim-local")!.activate();
+    const repo = vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, "../../..").fsPath;
+    operations = path.join(repo, "config", "apis");
+  });
+
+  suiteTeardown(async () => {
+    await api?.controller.stop();
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  });
+
+  test("a stopped gateway offers to start", async () => {
+    if (api.controller.current.status !== "stopped") await api.controller.stop();
+    assert.deepStrictEqual(await titles(path.join(operations, "shop", "operations", "get-order", "policy.xml")), ["$(play) Start APIM Local"]);
+  });
+
+  test("a running gateway shows the operation's actions", async () => {
+    await api.controller.start();
+    await waitFor("running");
+    assert.deepStrictEqual(await titles(path.join(operations, "shop", "operations", "get-order", "policy.xml")),
+      ["Effective policy", "Generated code", "Send request", "Debug"]);
+  });
+
+  test("a policy with no expressions has no Generated code lens", async () => {
+    assert.deepStrictEqual(await titles(path.join(operations, "shop", "operations", "list-products", "policy.xml")),
+      ["Effective policy", "Send request", "Debug"]);
+  });
+
+  test("Effective policy opens the revision's effective policy", async () => {
+    const uri = vscode.Uri.file(path.join(operations, "shop;rev=2", "operations", "get-order", "policy.xml"));
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", uri, 10);
+    const effective = lenses.find(l => l.command?.title === "Effective policy")!;
+    assert.strictEqual(effective.command!.arguments![0].api.revision, "2");
+    await vscode.commands.executeCommand(effective.command!.command, ...effective.command!.arguments!);
+    const editor = vscode.window.activeTextEditor!;
+    assert.notStrictEqual(editor.document.uri.scheme, "file", "The effective policy opens as a virtual document.");
+    assert.match(editor.document.getText(), /<policies>/);
+  });
+
+  test("the setting turns the lenses off", async () => {
+    const config = vscode.workspace.getConfiguration("apimLocal");
+    await config.update("codeLens.enabled", false, vscode.ConfigurationTarget.Workspace);
+    try {
+      assert.deepStrictEqual(await titles(path.join(operations, "shop", "operations", "get-order", "policy.xml")), []);
+    } finally {
+      await config.update("codeLens.enabled", undefined, vscode.ConfigurationTarget.Workspace);
+    }
   });
 });
