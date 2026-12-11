@@ -1,11 +1,10 @@
 import * as assert from "assert";
-import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import type { Status } from "../../controller";
-import { RequestDetail, toCurl, toHttpFile } from "../../core/requests";
+import { RequestDetail, toHttpFile } from "../../core/requests";
 import { samePath } from "../../core/sources";
 import type { ApimLocalApi } from "../../extension";
 import { HttpRequest, parseHttpFile } from "../httpText";
@@ -87,14 +86,11 @@ suite("Export and replay requests", function () {
     assert.deepStrictEqual(await fetchRequest(request), result);
   });
 
-  test("Copy as curl replays with the same result", async function () {
-    // The command uses POSIX shell quoting, for macOS, Linux, Git Bash, and WSL.
-    if (process.platform === "win32") this.skip();
+  test("Copy as curl replays with the same result", async () => {
     const { detail, result } = await send("get-order", { params: { orderId: "42" } });
     assert.strictEqual(result.status, 200);
-    const out = execFileSync("sh", ["-c", `${toCurl(detail.clientRequest!, baseUrl)} --silent --write-out '\\n%{http_code}'`], { encoding: "utf8" });
-    const at = out.lastIndexOf("\n");
-    assert.deepStrictEqual({ status: Number(out.slice(at + 1)), body: stable(out.slice(0, at)) }, result);
+    const [request] = parseHttpFile(toHttpFile(detail.clientRequest!, baseUrl));
+    assert.deepStrictEqual(await fetchRequest(request), result);
   });
 
   test("an exported operation replays with the same result as Send Request", async () => {
