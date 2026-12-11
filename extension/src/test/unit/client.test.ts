@@ -28,7 +28,7 @@ describe("GatewayClient", () => {
 
   it("explains an unreachable gateway", async () => {
     const url = `http://127.0.0.1:${await freePort()}`;
-    await assert.rejects(new GatewayClient(url).health(), new RegExp(`Couldn't reach the gateway at ${url.replace(/[.]/g, "\\.")}`));
+    await assert.rejects(new GatewayClient(url).health(), (err: unknown) => err instanceof Error && err.message.startsWith(`Couldn't reach the gateway at ${url} (`));
   });
 
   it("returns the page path for a UI session", async () => {
