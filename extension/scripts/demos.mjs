@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Records animated GIFs of the VS Code extension for the README, docs, and blog posts.
+// Records animated GIFs and MP4s of the VS Code extension for the README, docs, and blog posts.
+// The README and the Marketplace listing use the GIFs, since neither plays a video file from the repo.
 //
 //   node scripts/demos.mjs --workspace <folder> --vsix <file> [--out ../docs/images] [--only send,reload,debug]
 //
 // Needs the same setup as scripts/screenshots.mjs (VS Code in .vscode-test, the apim-local tool on
-// PATH, a normal user, and a display), plus ffmpeg. It installs the C# extension for the debugging demo.
+// PATH, a normal user, and a display), plus ffmpeg, and gifsicle to compress the GIFs. It installs the C# extension for the debugging demo.
 // Frames come from screenshots taken in a loop while the demo runs. Slow waits, such as the C# extension
 // starting, are cut, and a drawn pointer shows where clicks land.
 import { execFileSync } from "node:child_process";
@@ -215,7 +216,19 @@ const record = async (name, fn) => {
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
     "-vf", "fps=10,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
     gif]);
-  console.log(`  ${path.relative(root, gif)}: ${frames.length} frames, ${(fs.statSync(gif).size / 1e6).toFixed(1)} MB`);
+  // Lossy compression keeps text legible and cuts the GIF by more than half, when gifsicle is installed.
+  try {
+    execFileSync("gifsicle", ["-O3", "--lossy=80", "--colors", "128", "-b", gif]);
+  } catch {
+    console.log("  gifsicle isn't installed, so the GIF isn't compressed.");
+  }
+  // An MP4 for blogs and other pages that play video. It's smaller than the compressed GIF, and sharper.
+  const mp4 = path.join(out, `vscode-demo-${name}.mp4`);
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
+    "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-tune", "stillimage",
+    "-movflags", "+faststart", "-an", mp4]);
+  const mb = f => (fs.statSync(f).size / 1e6).toFixed(1);
+  console.log(`  ${path.relative(root, gif)} (${mb(gif)} MB) and .mp4 (${mb(mp4)} MB): ${frames.length} frames`);
 };
 
 try {
