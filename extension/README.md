@@ -69,7 +69,7 @@ The gateway's load errors and warnings appear in the **Problems** panel at the p
 compile error in a policy expression links to the expression in the generated code. The gateway reloads
 when you save, so fixing a problem and saving clears it.
 
-![A compile error in a policy expression, in Problems](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-problems-dark.png)
+![A typo in a policy expression shows up in Problems on save, and fixing it clears the error](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-demo-hot-reload.gif)
 
 ### Send requests
 
@@ -77,6 +77,8 @@ when you save, so fixing a problem and saving clears it.
 parameters, a subscription key, and whether to mint a dev token, and for a body when the method takes
 one. It adds the API's version in the header or query string the API is versioned by, then opens the
 request's detail. **APIM Local: Mint a Dev Token** copies a token with the subject and roles you enter.
+
+![Sending a request, then opening a policy step from its trace](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-demo-send-request.gif)
 
 ## Debug policy expressions
 
@@ -86,7 +88,7 @@ The next request that runs the expression stops there, with `context` and your v
 **Variables** view, and the **Debug Console** evaluates C# against them. Step through an `@{...}`
 block line by line in the policy file itself.
 
-![The debugger stopped on an expression in a policy file](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-debugging-dark.png)
+![Setting a breakpoint in a policy file, attaching the debugger, and stopping on the expression](https://raw.githubusercontent.com/jgarverick/apim-local/main/docs/images/vscode-demo-debugging.gif)
 
 - **Local mode:** The command starts the gateway if it isn't running, and attaches the C# extension's
   .NET debugger to it. If the C# extension isn't installed, the command offers to install it; everything
