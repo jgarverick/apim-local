@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { ElectronApplication, Frame, Locator, Page, _electron as electron } from "playwright-core";
+import { escapeCssAttributeValue } from "./selector";
 
 /**
  * Drives a real VS Code window for the UI tests: the extension under development, a copy of the sample
@@ -137,7 +138,7 @@ export class VsCode {
 
   /** A tree row in a view, by the start of its accessible name (its label, then its description). */
   row(pane: string, name: string): Locator {
-    return this.pane(pane).locator(`.monaco-list-row[aria-label^='${name.replace(/'/g, "\\'")}']`).first();
+    return this.pane(pane).locator(`.monaco-list-row[aria-label^='${escapeCssAttributeValue(name)}']`).first();
   }
 
   /** Clicks a row's inline action, such as "Send Request". Inline actions show on hover. */
