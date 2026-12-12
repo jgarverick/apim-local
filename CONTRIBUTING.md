@@ -70,7 +70,8 @@ description.
 ## Continuous integration
 
 GitHub Actions builds the .NET 10 solution and runs the identity, OAuth, and sample smoke
-tests on pushes and pull requests. The pull-request review agent uses
+tests on pull requests and on pushes to `main`. A change that touches only Markdown files, the
+`docs` folder, or `LICENSE` skips CI; code scanning still runs. The pull-request review agent uses
 [GitHub Agentic Workflows](https://github.github.com/gh-aw/) and posts non-blocking review
 feedback. Configure `COPILOT_GITHUB_TOKEN` as a repository Actions secret with access to
 Copilot before enabling the agent. By default, the agent runs only for pull requests from
