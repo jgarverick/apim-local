@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # MinVer reads the tags
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -59,6 +61,8 @@ jobs:
       APIM_LOCAL_GATEWAY: ${{ github.workspace }}/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # MinVer reads the tags
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x

@@ -26,8 +26,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to build, without the leading v (dry run: nothing is published)"
-        required: true
+        description: "Version to build, without the leading v (dry run: nothing is published). Leave empty to use MinVer's version for the commit."
+        required: false
 
 # Each job asks for only what it needs.
 permissions:
@@ -44,17 +44,35 @@ jobs:
       publish: ${{ steps.v.outputs.publish }}
       stable: ${{ steps.v.outputs.stable }}
     steps:
+      # MinVer needs the tags and the history between them.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install minver-cli
+        run: dotnet tool install --global minver-cli --version 8.0.0
+      # MinVer computes the version once here; every other job gets it from this
+      # job's output, as MinVerVersionOverride for .NET and as a plain version for
+      # the image and the extension.
       - id: v
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
+          minver=$(minver --tag-prefix v --default-pre-release-identifiers alpha.0)
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            version="${GITHUB_REF_NAME#v}"
+            version="$minver"
+            if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
+              echo "::error::MinVer computed $version for tag $GITHUB_REF_NAME."
+              exit 1
+            fi
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            version="$INPUT_VERSION"
+            version="${INPUT_VERSION:-$minver}"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
+          echo "MinVer: $minver. Building $version."
           if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "::error::$version isn't a version like 1.0.0 or 1.1.0-rc.1."
             exit 1
@@ -79,7 +97,7 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - name: Pack
-        run: dotnet pack src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o out -p:Version=${{ needs.version.outputs.version }}
+        run: dotnet pack src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
       - name: Smoke-test the installed tool
         run: |
           dotnet tool install apim-local --tool-path tools --add-source out --version ${{ needs.version.outputs.version }}
@@ -178,7 +196,7 @@ jobs:
           cache: npm
           cache-dependency-path: extension/package-lock.json
       - run: npm ci
-      - name: Set the version from the tag
+      - name: Set the version
         run: npm version "$VERSION" --no-git-tag-version --allow-same-version
       - name: Package
         run: npx vsce package --out "apim-local-$VERSION.vsix"

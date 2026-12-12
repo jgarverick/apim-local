@@ -1,6 +1,6 @@
 # Release apim-local
 
-To cut a release, push a tag such as `v1.0.0`. The `Release` workflow builds everything at the tag's
+To cut a release, push a tag such as `v1.1.0`. The `Release` workflow builds everything at the tag's
 version and checks that the tool and the image report it. Once every part builds, it publishes:
 
 - The .NET tool to NuGet
@@ -11,7 +11,31 @@ version and checks that the tool and the image report it. Once every part builds
 A tag with a pre-release suffix, such as `v1.1.0-rc.1`, publishes the tool and the image and makes a
 pre-release on GitHub with the `.vsix` attached, but doesn't publish the extension: the Marketplace and
 Open VSX accept only `major.minor.patch` versions. To build everything without publishing, run the
-workflow manually and enter a version.
+workflow manually. Enter a version, or leave it empty to use the commit's MinVer version.
+
+## Versions
+
+[MinVer](https://github.com/adamralph/minver) derives every version from git tags, so the tag is the
+only place you set one. `Directory.Build.props` adds MinVer to every .NET project with the `v` tag
+prefix:
+
+- **On a tag:** the build gets the tag's version, such as `1.1.0` on `v1.1.0`.
+- **Between tags:** the build gets a prerelease version past the last tag, such as `1.1.1-alpha.0.4`
+  four commits after `v1.1.0`, so a local or CI build is never mistaken for a release.
+- **In a release:** the workflow's `version` job runs `minver-cli` once and passes the result to the
+  other jobs: to .NET as `MinVerVersionOverride`, to the image as the `VERSION` build argument, and to
+  the extension through `npm version`. On a tag push, it fails if MinVer's version doesn't match the
+  tag.
+- **In a container build:** the build context has no git history, so `docker build` without a
+  `VERSION` argument gets `0.0.0-local`.
+
+MinVer needs the tags, so CI checks out with full history (`fetch-depth: 0`). If you clone with
+`--depth`, run `git fetch --unshallow --tags` before building, or the version falls back to
+`0.0.0-alpha.0`.
+
+`extension/package.json` keeps a `version` because npm requires one, but releases overwrite it.
+
+## Publishing setup
 
 No publishing keys for NuGet or the Marketplace are stored in the repository: both use trusted
 publishing, which exchanges the workflow's GitHub token for a short-lived key. Before the first
