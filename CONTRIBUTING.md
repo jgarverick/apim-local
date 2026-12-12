@@ -106,6 +106,14 @@ Larger features start as a spec in [`docs/specs`](docs/specs), then become a Git
 1. The pull request lists `Closes #n` for each issue it finishes, so merging closes them. Remove the `in progress` label from anything that's still open.
 1. After the tag's release finishes, comment on the parent issue with the version and what shipped, and close the milestone.
 
+The [project board](https://github.com/users/jgarverick/projects/3) follows the issues:
+
+- **Todo:** the project's **Auto-add to project** workflow adds new issues.
+- **In progress:** the [`project-status.yml`](.github/workflows/project-status.yml) workflow sets this when an issue gets the `in progress` label.
+- **Done:** the project's **Item closed** and **Pull request merged** workflows set this.
+
+`project-status.yml` needs a `PROJECT_TOKEN` repository secret: a fine-grained personal access token with read and write access to projects. Without it, the workflow skips the update and leaves a notice.
+
 ## Pull requests
 
 - Use a clear, descriptive title and explain the problem and solution.

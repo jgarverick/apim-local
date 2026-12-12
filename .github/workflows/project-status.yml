@@ -1,0 +1,87 @@
+name: Project status
+
+# Sets an issue's Status to "In progress" on the apim-local project board
+# (https://github.com/users/jgarverick/projects/3) when the `in progress`
+# label is added. The project's built-in workflows handle adding new issues
+# and setting Done when an issue closes or a pull request merges.
+#
+# GITHUB_TOKEN can't reach user-owned projects, so this uses the
+# PROJECT_TOKEN secret: a fine-grained personal access token with read and
+# write access to projects. Without the secret, the job is skipped.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  in-progress:
+    if: github.event.label.name == 'in progress'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      PROJECT_OWNER: jgarverick
+      PROJECT_NUMBER: 3
+      STATUS_FIELD: Status
+      STATUS_OPTION: In progress
+      ISSUE_ID: ${{ github.event.issue.node_id }}
+    steps:
+      - name: Check for the token
+        id: token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::PROJECT_TOKEN isn't set, so the project board wasn't updated."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set Status to In progress
+        if: steps.token.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+
+          project=$(gh api graphql \
+            -f query='query($owner: String!, $number: Int!, $field: String!) {
+              user(login: $owner) {
+                projectV2(number: $number) {
+                  id
+                  field(name: $field) {
+                    ... on ProjectV2SingleSelectField { id options { id name } }
+                  }
+                }
+              }
+            }' \
+            -f owner="$PROJECT_OWNER" -F number="$PROJECT_NUMBER" -f field="$STATUS_FIELD")
+
+          project_id=$(jq -r '.data.user.projectV2.id' <<<"$project")
+          field_id=$(jq -r '.data.user.projectV2.field.id' <<<"$project")
+          option_id=$(jq -r --arg name "$STATUS_OPTION" \
+            '.data.user.projectV2.field.options[] | select(.name == $name) | .id' <<<"$project")
+
+          if [ -z "$option_id" ]; then
+            echo "::error::The $STATUS_FIELD field has no \"$STATUS_OPTION\" option."
+            exit 1
+          fi
+
+          # Adding an issue that's already on the board returns its existing item.
+          item_id=$(gh api graphql \
+            -f query='mutation($project: ID!, $content: ID!) {
+              addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } }
+            }' \
+            -f project="$project_id" -f content="$ISSUE_ID" \
+            --jq '.data.addProjectV2ItemById.item.id')
+
+          gh api graphql \
+            -f query='mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+              updateProjectV2ItemFieldValue(input: {
+                projectId: $project, itemId: $item, fieldId: $field,
+                value: {singleSelectOptionId: $option}
+              }) { projectV2Item { id } }
+            }' \
+            -f project="$project_id" -f item="$item_id" -f field="$field_id" -f option="$option_id" \
+            > /dev/null
+
+          echo "Set $STATUS_FIELD to \"$STATUS_OPTION\" on the project board."
