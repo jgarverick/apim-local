@@ -25,7 +25,7 @@
     <PackageReference Include="Aspire.Hosting" Version="13.6.5" />
   </ItemGroup>
 
-  <Target Name="SetApimLocalTaggedBuildMetadata" BeforeTargets="GenerateAssemblyInfo">
+  <Target Name="SetApimLocalTaggedBuildMetadata" BeforeTargets="GetAssemblyAttributes">
     <Exec Command="git tag --points-at HEAD --list &quot;v*.*.*&quot;" IgnoreExitCode="true" ConsoleToMSBuild="true" Condition="'$(ApimLocalTaggedBuild)' == ''">
       <Output TaskParameter="ConsoleOutput" ItemName="_ApimLocalVersionTags" />
       <Output TaskParameter="ExitCode" PropertyName="_ApimLocalGitTagExitCode" />
