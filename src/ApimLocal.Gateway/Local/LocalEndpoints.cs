@@ -1,3 +1,4 @@
+using ApimLocal.Contract;
 using System.Security.Claims;
 using System.Text;
 using ApimLocal.Configuration;
@@ -35,7 +36,7 @@ public static class LocalEndpoints
         app.MapGet("/_local/api/config", (ConfigStore store) => Json(BuildConfig(store, options)));
 
         app.MapPost("/_local/reload", (Delegate)ReloadAsync);
-        app.MapPost("/_local/api/reload", (Delegate)ReloadAsync);
+        app.MapPost(GatewayContract.Endpoints.Reload, (Delegate)ReloadAsync);
 
         app.MapGet("/_local/api/policy", (string api, string op, string? product, ConfigStore store) =>
         {
@@ -96,10 +97,12 @@ public static class LocalEndpoints
 
         // ---- Controls ----
         app.MapGet("/_local/api/ratelimits", (RateLimitStore store) => Json(RateLimits(store)));
-        app.MapPost("/_local/api/ratelimits/reset", (RateLimitStore store) =>
+        app.MapPost(GatewayContract.Endpoints.RateLimitsReset, (RateLimitStore store) =>
         {
+            // Every counter is gone after a reset, so the response says how many there were.
+            var counters = store.Snapshot().Count;
             store.Reset();
-            return Json(RateLimits(store));
+            return Json(new JObject { ["reset"] = counters });
         });
 
         app.MapGet("/_local/api/toggles", (RuntimeToggles toggles) => Json(new JObject { ["disabled"] = new JArray(toggles.Disabled) }));

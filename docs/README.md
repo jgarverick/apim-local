@@ -6,6 +6,7 @@
 | [Configure the gateway](configuration.md) | What the gateway reads from your artifacts, how values are layered, `apim-local.yaml`, and the local OAuth emulator |
 | [Policies](policies.md) | Supported policy statements, policy expressions, adding a statement, and known differences from APIM |
 | [Debug policy expressions](debugging.md) | Breakpoints in policy XML and generated code, hot reload, and debugging from VS Code |
+| [Run apim-local in Aspire](aspire.md) | The `ApimLocal.Aspire.Hosting` package: run modes, backends and subscriptions, the dashboard, TypeScript AppHosts, and validation before deploying |
 | [Telemetry](telemetry.md) | OpenTelemetry traces, metrics, and logs over OTLP, the spans for each policy, and the metrics the gateway records |
 | [Control surface](control-surface.md) | The gateway's built-in web page for requests, traces, effective policies, and run-time controls |
 | [VS Code extension](vscode-extension.md) | The APIM Local extension: modes, views, authoring, sending requests, debugging, settings, and commands |

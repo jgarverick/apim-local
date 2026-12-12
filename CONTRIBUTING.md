@@ -27,6 +27,16 @@ They cover telemetry, settings from configuration, health states, and `validate`
 dotnet test --project tests/ApimLocal.Gateway.Tests
 ```
 
+The Aspire hosting package's tests check the app model it builds, then run
+`samples/aspire-apim-local` end to end with the gateway project, so they need no container runtime:
+
+```bash
+dotnet test --project tests/ApimLocal.Aspire.Hosting.Tests
+bash scripts/test-aspire-typescript.sh   # the TypeScript AppHost; needs Node.js 22
+```
+
+For gateway-only work, `ApimLocal.Gateway.slnf` loads just the gateway and its tests.
+
 `global.json` opts `dotnet test` in to Microsoft.Testing.Platform, which xUnit v3 needs on the
 .NET 10 SDK.
 

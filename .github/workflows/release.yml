@@ -101,8 +101,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+      # The tool and the Aspire hosting package ship together at one version, and the hosting package runs
+      # the image tagged with that version.
       - name: Pack
-        run: dotnet pack src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
+        run: |
+          dotnet pack src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
+          dotnet pack src/Aspire/ApimLocal.Aspire.Hosting/ApimLocal.Aspire.Hosting.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
+          ls out
       - name: Smoke-test the installed tool
         run: |
           dotnet tool install apim-local --tool-path tools --add-source out --version ${{ needs.version.outputs.version }}

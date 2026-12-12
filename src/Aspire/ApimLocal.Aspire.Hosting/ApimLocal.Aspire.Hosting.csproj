@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds against the oldest supported Aspire, so AppHosts on Aspire 13.6 and later can use it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Aspire.Hosting</RootNamespace>
+
+    <PackageId>ApimLocal.Aspire.Hosting</PackageId>
+    <Title>apim-local for Aspire</Title>
+    <Description>Runs the apim-local Azure API Management gateway in an Aspire AppHost, on your APIOps artifacts, with Aspire resources as its backends and its traces, metrics, and logs in the Aspire dashboard.</Description>
+    <Authors>Josh Garverick</Authors>
+    <PackageTags>aspire;integration;hosting;azure;apim;api-management;apiops</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/jgarverick/apim-local</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/jgarverick/apim-local</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting" Version="13.6.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Shared\GatewayContract.cs" Link="Contract\GatewayContract.cs" />
+    <InternalsVisibleTo Include="ApimLocal.Aspire.Hosting.Tests" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\..\assets\apim-local-icon-128.png" Pack="true" PackagePath="\icon.png" Visible="false" />
+  </ItemGroup>
+
+</Project>

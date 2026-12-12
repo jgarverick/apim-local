@@ -1,3 +1,4 @@
+using ApimLocal.Contract;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -28,9 +29,9 @@ public static class ManagementEndpoints
     public static void MapManagementEndpoints(this WebApplication app)
     {
         // Never requires a management key, so tools can find a gateway before they have one.
-        app.MapGet("/_local/health", (ConfigStore store) => Health(store));
+        app.MapGet(GatewayContract.Endpoints.Health, (ConfigStore store) => Health(store));
 
-        app.MapGet("/_local/api/info", (ConfigStore store, ExpressionCompiler compiler, IServer server, IOptions<GatewayOptions> options) =>
+        app.MapGet(GatewayContract.Endpoints.Info, (ConfigStore store, ExpressionCompiler compiler, IServer server, IOptions<GatewayOptions> options) =>
         {
             var sources = store.ResolveSources();
             var gateway = options.Value;
@@ -61,7 +62,7 @@ public static class ManagementEndpoints
         });
 
         // A session for an embedded control surface, so the key itself never reaches page script.
-        app.MapPost("/_local/api/ui-session", (UiSessions sessions) =>
+        app.MapPost(GatewayContract.Endpoints.UiSession, (UiSessions sessions) =>
         {
             var session = sessions.Create();
             return Json(new JObject
@@ -124,9 +125,9 @@ public static class ManagementEndpoints
         var errors = store.LoadErrors.Count;
         var (status, code) = (store.HasLoaded, errors) switch
         {
-            (false, _) => ("unavailable", StatusCodes.Status503ServiceUnavailable),
-            (true, > 0) => ("degraded", StatusCodes.Status200OK),
-            _ => ("ok", StatusCodes.Status200OK),
+            (false, _) => (GatewayContract.HealthStatus.Unavailable, StatusCodes.Status503ServiceUnavailable),
+            (true, > 0) => (GatewayContract.HealthStatus.Degraded, StatusCodes.Status200OK),
+            _ => (GatewayContract.HealthStatus.Ok, StatusCodes.Status200OK),
         };
         var body = new JObject { ["status"] = status };
         if (errors > 0) body["errors"] = errors;
