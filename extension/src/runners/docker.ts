@@ -1,6 +1,6 @@
 import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
-import { GatewayClient } from "../core/client";
+import { GatewayClient, GatewayHttpError } from "../core/client";
 import {
   COMPOSE_KEY_ENV, CONTAINER_PORT, composeArgs, containerName, dockerRunArgs, dockerRunEnv, newManagementKey, parseDockerPort,
 } from "../core/commands";
@@ -79,7 +79,10 @@ export class DockerRunner implements Runner {
       let settled = false;
       const done = (fn: () => void) => { if (!settled) { settled = true; clearTimeout(timer); clearInterval(poll); fn(); } };
       const timer = setTimeout(() => done(() => reject(new StartError("The gateway container didn't become ready within 90 seconds.", this.recent.get()))), 90_000);
-      const poll = setInterval(() => { client.health(1000).then(() => done(resolve), () => undefined); }, 1000);
+      // A 503 means the gateway is up but its configuration hasn't loaded yet; the errors show in the views.
+      const poll = setInterval(() => {
+        client.health(1000).then(() => done(resolve), err => { if (err instanceof GatewayHttpError && err.status === 503) done(resolve); });
+      }, 1000);
 
       const onLine = (line: string) => {
         this.recent.add(line);

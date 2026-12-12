@@ -78,8 +78,12 @@ public sealed class ConfigStore : IHostedService, IDisposable
     private FileSystemWatcher? _watcher;
     private Timer? _debounce;
 
-    public ConfigStore(ConfigLoader loader, IOptions<GatewayOptions> options, RequestLog log, ExpressionCompiler compiler, ILogger<ConfigStore> logger)
+    private readonly IConfiguration _configuration;
+
+    public ConfigStore(ConfigLoader loader, IOptions<GatewayOptions> options, RequestLog log, ExpressionCompiler compiler, ILogger<ConfigStore> logger,
+        IConfiguration configuration)
     {
+        _configuration = configuration;
         _compiler = compiler;
         _log = log;
         _loader = loader;
@@ -89,6 +93,9 @@ public sealed class ConfigStore : IHostedService, IDisposable
 
     public GatewaySnapshot Current { get; private set; } = GatewaySnapshot.Empty;
     public IReadOnlyList<string> LoadErrors { get; private set; } = Array.Empty<string>();
+
+    /// <summary>True once any load has succeeded, even if a later reload failed and the previous configuration is still active.</summary>
+    public bool HasLoaded { get; private set; }
 
     /// <summary>The load errors with their locations, for tools such as the VS Code extension.</summary>
     public IReadOnlyList<ConfigDiagnostic> LoadDiagnostics { get; private set; } = Array.Empty<ConfigDiagnostic>();
@@ -103,7 +110,7 @@ public sealed class ConfigStore : IHostedService, IDisposable
                 .FirstOrDefault(File.Exists);
         }
         var overrides = string.IsNullOrEmpty(_options.OverridesPath) ? null : Path.GetFullPath(_options.OverridesPath);
-        return new ConfigSources(ConfigRoot, overrides, local is null ? null : Path.GetFullPath(local));
+        return new ConfigSources(ConfigRoot, overrides, local is null ? null : Path.GetFullPath(local), ConfigurationSettings.Read(_configuration));
     }
 
     /// <summary>Files outside the artifacts folder that also trigger a reload.</summary>
@@ -188,6 +195,8 @@ public sealed class ConfigStore : IHostedService, IDisposable
     public async Task ReloadAsync(string reason)
     {
         await _reloadLock.WaitAsync();
+        using var activity = ApimLocal.Diagnostics.GatewayTelemetry.Source.StartActivity("apim-local reload");
+        activity?.SetTag("apim_local.reload.reason", reason);
         try
         {
             var stopwatch = Stopwatch.StartNew();
@@ -213,6 +222,7 @@ public sealed class ConfigStore : IHostedService, IDisposable
             }
             LoadErrors = Array.Empty<string>();
             LoadDiagnostics = Array.Empty<ConfigDiagnostic>();
+            HasLoaded = true;
 
             _logger.LogInformation(
                 "Config loaded ({Reason}) in {Elapsed}ms: {ApiCount} API(s), {OperationCount} operation(s), {ExpressionCount} expression(s)",
@@ -244,6 +254,10 @@ public sealed class ConfigStore : IHostedService, IDisposable
         }
         finally
         {
+            var ok = LoadErrors.Count == 0;
+            activity?.SetTag("apim_local.reload.errors", LoadErrors.Count);
+            if (!ok) activity?.SetStatus(ActivityStatusCode.Error, $"{LoadErrors.Count} configuration error(s)");
+            ApimLocal.Diagnostics.GatewayTelemetry.Reloads.Add(1, new KeyValuePair<string, object?>("apim_local.reload.succeeded", ok));
             _reloadLock.Release();
             _log.Publish("config", new Newtonsoft.Json.Linq.JObject
             {

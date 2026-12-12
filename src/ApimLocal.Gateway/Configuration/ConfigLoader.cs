@@ -29,7 +29,8 @@ public sealed class ConfigLoadException : Exception
 }
 
 /// <summary>What to load: the APIOps artifacts folder plus optional override and overlay files.</summary>
-public sealed record ConfigSources(string ArtifactsRoot, string? OverridesPath, string? LocalSettingsPath);
+/// <param name="Settings">Local settings from .NET configuration (<c>ApimLocal__*</c>), layered over the local settings file.</param>
+public sealed record ConfigSources(string ArtifactsRoot, string? OverridesPath, string? LocalSettingsPath, JObject? Settings = null);
 
 /// <summary>
 /// Loads an APIOps extractor artifacts folder:
@@ -77,6 +78,11 @@ public sealed class ConfigLoader
         var local = LoadYaml(sources.LocalSettingsPath, errors, warnings, substituteTokens: true);
         if (overrides is not null) applied.Add(Path.GetFullPath(sources.OverridesPath!));
         if (local is not null) applied.Add(Path.GetFullPath(sources.LocalSettingsPath!));
+        if (sources.Settings is not null)
+        {
+            local = ConfigurationSettings.Layer(local, sources.Settings);
+            applied.Add("configuration (ApimLocal__*)");
+        }
 
         var (namedValues, unresolved) = LoadNamedValues(root, overrides, local, errors);
         var oauthClients = LoadOAuthClients(local, namedValues, errors);

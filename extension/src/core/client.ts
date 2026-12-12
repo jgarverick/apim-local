@@ -118,7 +118,8 @@ export class GatewayClient {
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
-  health(timeoutMs?: number): Promise<{ status: string }> {
+  /** Resolves for "ok" and "degraded" (with an error count); a gateway whose configuration hasn't loaded yet answers 503. */
+  health(timeoutMs?: number): Promise<{ status: "ok" | "degraded"; errors?: number }> {
     return this.request("GET", "/_local/health", undefined, timeoutMs);
   }
 

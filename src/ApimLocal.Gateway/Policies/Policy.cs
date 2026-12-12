@@ -96,15 +96,33 @@ public sealed class PolicyRuntime
             var parentStep = context.CurrentStep;
             context.CurrentStep = step;
             context.Depth++;
+            // One span per statement. Nested statements (choose, retry, wait) become child spans because
+            // Activity.Current flows through their RunAsync calls.
+            using var activity = GatewayTelemetry.Source.StartActivity(policy.Name);
+            activity?.SetTag("apim_local.policy.name", policy.Name);
+            activity?.SetTag("apim_local.policy.section", section);
+            activity?.SetTag("apim_local.policy.source", policy.Source);
+            var tags = new System.Diagnostics.TagList
+            {
+                { "apim_local.policy.name", policy.Name },
+                { "apim_local.policy.section", section },
+            };
             try
             {
                 await policy.ExecuteAsync(context, this);
                 if (context.Terminated && step.Note is null) step.Note = "Ended the pipeline.";
+                if (context.Terminated) activity?.SetTag("apim_local.policy.ended_pipeline", true);
             }
             catch (Exception ex)
             {
                 step.Status = "error";
                 step.Note ??= ex is PolicyErrorException pe ? $"{pe.Reason}: {pe.Message}" : ex.Message;
+                var reason = ex is PolicyErrorException error ? error.Reason : ex.GetType().Name;
+                activity?.SetTag("apim_local.error.reason", reason);
+                activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, step.Note);
+                activity?.AddException(ex);
+                tags.Add("apim_local.error.reason", reason);
+                GatewayTelemetry.PolicyErrors.Add(1, tags);
                 throw;
             }
             finally
@@ -112,6 +130,7 @@ public sealed class PolicyRuntime
                 context.Depth--;
                 context.CurrentStep = parentStep;
                 step.DurationMs = Math.Round((context.Elapsed - started).TotalMilliseconds, 2);
+                GatewayTelemetry.PolicyDuration.Record((context.Elapsed - started).TotalSeconds, tags);
             }
             context.Trace.Add($"{section}/{policy.Name} [{policy.Source}] {step.DurationMs:0.0}ms");
         }
