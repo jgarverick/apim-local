@@ -42,7 +42,7 @@ Aspire already has every extension point this needs. apim-local lacks three thin
 
 | Area | What Aspire offers | Source |
 | --- | --- | --- |
-| Version | Aspire 13.6 is the current release. Aspire 17 previews exist, and Microsoft's APIM integration ships on them. | [Aspire.Hosting.Azure](https://www.nuget.org/packages/Aspire.Hosting.Azure/), [InfoQ on 13.6](https://infoq.com/news/2026/10/dotnet-aspire-13-6-release) |
+| Version | When this was written, Aspire 13.6 was the current release and Aspire 17 was in preview. Aspire 17.0 shipped on November 17, 2026; Microsoft's APIM integration is still a preview package on it. A1 builds against 13.6.5 and tests on 17.0.1. | [Aspire.Hosting.Azure](https://www.nuget.org/packages/Aspire.Hosting.Azure/), [InfoQ on 13.6](https://infoq.com/news/2026/10/dotnet-aspire-13-6-release) |
 | API Management | `Aspire.Hosting.Azure.ApiManagement`, preview only (17.0.1-preview). It models APIs, operations, policies, fragments, backends, products, subscriptions, and named values. It has no `RunAsEmulator`: APIM is left out of `aspire run`, because a cloud APIM can't reach a backend on localhost. | [NuGet](https://www.nuget.org/packages/Aspire.Hosting.Azure.ApiManagement) |
 | Azure conventions | Azure integrations share `AddAzure*`, `RunAs*`, `PublishAs*`, and `AsExisting` methods. `RunAs*` swaps in a local stand-in during `aspire run`, as Azurite does for Storage. | [Azure integrations](https://aspire.dev/integrations/cloud/azure/overview/) |
 | Dashboard commands | `WithCommand` adds a command to a resource's menu. `WithHttpCommand` maps one to an HTTP endpoint. Since 13.3, a command can return data, which shows in the dashboard, the CLI, and MCP tools. | [Custom resource commands](https://aspire.dev/fundamentals/custom-resource-commands/), [HTTP commands](https://learn.microsoft.com/dotnet/aspire/fundamentals/http-commands), [13.3](https://devblogs.microsoft.com/aspire/whats-new-aspire-13-3) |
@@ -125,16 +125,18 @@ During `aspire run`, `RunAsApimLocal` adds an `ApimLocalResource` in place of th
 | `WithNamedValue(name, parameter or string)` | Sets a named value, secret or not |
 | `WithSubscription(name, key parameter, scope?)` | Adds a subscription key; scope `all`, `apis/<api>`, or `products/<product>` |
 | `WithHostPort(port)` | Fixes the host port; by default Aspire picks one |
-| `RunAsTool()` / `RunAsGatewayProject(path)` | Runs the .NET tool or a local gateway project instead of the container |
+| `AddApimLocalTool(name)` / `AddApimLocalProject(name, path)` | Runs the .NET tool or a local gateway project instead of the container |
 | `WithReference(apim, subscription?)` | On a consuming resource: adds the gateway's service discovery entry, and optionally its key as `APIM__SUBSCRIPTION_KEY` |
 
-Every method carries `[AspireExport]`, so TypeScript AppHosts get the same API.
+Every method carries `[AspireExport]`, so TypeScript AppHosts get the same API. TypeScript has no overloads, so two methods have their own names there: `withApimLocalReference` and `withNamedValueParameter`.
 
 ### How it runs
 
 - **Container (default):** the `ghcr.io/jgarverick/apim-local` image at the package's version, with the artifacts folder bind-mounted at the same path it has on the host, so breakpoints bind without a source map.
-- **Tool:** `RunAsTool()` starts the `apim-local` .NET tool as an executable resource, for machines without Docker and for the fastest debugger attach.
-- **Project:** `RunAsGatewayProject(path)` runs `ApimLocal.Gateway.csproj`, for contributors to apim-local.
+- **Tool:** `AddApimLocalTool(name)` starts the `apim-local` .NET tool as an executable resource, for machines without Docker and for the fastest debugger attach.
+- **Project:** `AddApimLocalProject(name, path)` runs `ApimLocal.Gateway.csproj`, for contributors to apim-local.
+
+> **Changed in A1:** the tool and project modes are their own `Add*` methods rather than `RunAsTool()` and `RunAsGatewayProject(path)`. A container and an executable are different Aspire resource types, so switching after `AddApimLocal` would mean replacing the resource, and anything that already referenced it, such as a `WaitFor`, would point at the removed one. The `With*` methods work on all three.
 
 In every mode, the AppHost generates a management key, passes it as `Gateway__ManagementKey`, and uses it for the dashboard commands.
 
@@ -217,7 +219,7 @@ The gateway appears as one resource, with its type shown as **API Management (ap
 
 ### URLs, health, and state
 
-- **URLs:** the gateway endpoint, and **Control surface**, which opens `/_local/ui` with a one-time UI session so no key is typed.
+- **URLs:** the gateway endpoint, and **Control surface**, which opens `/_local/ui?key=…`. The gateway sets its cookie and redirects, so the key leaves the address bar. (Changed in A1 from a one-time UI session: a URL is fixed before the gateway starts, and the dashboard already shows the key in the resource's environment.)
 - **Health:** `WithHttpHealthCheck("/_local/health")`. The endpoint reports unhealthy until the configuration first loads, and degraded while the last reload failed, with the error count in its response. Resources that `WaitFor(apim)` start once it's healthy.
 - **Properties:** the gateway version, the artifacts folder, and the count of APIs, operations, and products loaded.
 
@@ -424,7 +426,7 @@ The biggest risk is the bridge: it builds on a preview package whose model may n
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
 | Microsoft's APIM integration is preview-only (17.0.x) and can change in any release | The bridge breaks, or can't read parts of the model | Separate package, pinned version, weekly job on the newest preview, and a spike before any build work |
-| The bridge targets Aspire 17 previews while the core package targets 13.6 | Two Aspire versions to support at once | Keep the bridge prerelease until Aspire 17 is stable |
+| The bridge depends on Microsoft's preview APIM package on Aspire 17, while the core package targets 13.6 | Two Aspire versions to support at once | Keep the bridge prerelease until Microsoft's APIM integration is stable |
 | A span per statement adds volume and overhead | A busy local run floods the dashboard | `PolicySpans` setting; measure overhead in A0 against the current request path |
 | Telemetry can leak keys or tokens | A secret in the dashboard, persisted since 13.6 | Redaction list with tests; no bodies or query strings on spans |
 | Breakpoints under `RunAsApimLocal` land in generated files | Debugging feels indirect | Map to source files when the model records them; document the generated-file path otherwise |

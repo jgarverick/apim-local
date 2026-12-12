@@ -1,0 +1,28 @@
+<!-- API-scope policy for the Catalog API. In Azure, catalog-backend points at the deployed service;
+     locally, the AppHost points it at the Catalog project with WithBackend. -->
+<policies>
+  <inbound>
+    <base />
+    <set-backend-service backend-id="catalog-backend" />
+    <rate-limit-by-key calls="20" renewal-period="10" counter-key="@(context.Subscription.Id)" />
+    <set-header name="x-apim-subscription" exists-action="override">
+      <value>@(context.Subscription.Name)</value>
+    </set-header>
+    <emit-metric name="catalog-calls" namespace="catalog">
+      <dimension name="Operation ID" />
+      <dimension name="Subscription ID" />
+    </emit-metric>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <set-header name="x-served-by" exists-action="override">
+      <value>apim-local</value>
+    </set-header>
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

@@ -26,6 +26,9 @@ APIM, and it doesn't emulate the management plane or the developer portal.
   Visual Studio, with `context` and your variables in view.
 - **A VS Code extension.** Run the gateway, browse what it loaded, write policies with highlighting,
   snippets, and CodeLens, send requests, and debug, without leaving the editor.
+- **Aspire and OpenTelemetry.** Add the gateway to an Aspire AppHost with `ApimLocal.Aspire.Hosting`,
+  wire its backends to your services, and follow a request through every policy in the dashboard. Any
+  other OTLP collector works too.
 
 ## Quick start
 
@@ -79,6 +82,8 @@ gateway from VS Code and puts its views, traces, and debugger next to your polic
 | [Configure the gateway](docs/configuration.md) | What the gateway reads, how values are layered, `apim-local.yaml`, and the local OAuth emulator |
 | [Policies](docs/policies.md) | Supported policy statements, policy expressions, adding a statement, and known differences from APIM |
 | [Debug policy expressions](docs/debugging.md) | Breakpoints in policy XML and generated code, hot reload, and debugging from VS Code |
+| [Run apim-local in Aspire](docs/aspire.md) | The `ApimLocal.Aspire.Hosting` package: run modes, backends and subscriptions, the dashboard, and validation before deploying |
+| [Telemetry](docs/telemetry.md) | OpenTelemetry traces, metrics, and logs, and the spans for each policy |
 | [Control surface](docs/control-surface.md) | The built-in page for requests, traces, effective policies, and run-time controls |
 | [VS Code extension](docs/vscode-extension.md) | Modes, views, authoring, sending requests, debugging, settings, and commands |
 | [Reference](docs/reference.md) | Local endpoints, settings, command-line options, the ready line, and the management key |

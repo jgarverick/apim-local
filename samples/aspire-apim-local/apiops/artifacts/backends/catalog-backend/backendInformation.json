@@ -1,0 +1,7 @@
+{
+  "properties": {
+    "description": "Catalog service",
+    "protocol": "http",
+    "url": "https://catalog.internal.contoso.com"
+  }
+}
