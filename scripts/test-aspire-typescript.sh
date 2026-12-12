@@ -10,20 +10,59 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 apphost="$root/samples/aspire-apim-local/AppHost.TypeScript"
 feed="$(mktemp -d)"
 aspire_version="17.0.1"
+aspire_config="$apphost/aspire.config.json"
+nuget_config="$apphost/nuget.config"
+aspire_backup="$feed/aspire.config.json"
+nuget_backup="$feed/nuget.config"
+had_aspire_config=0
+had_nuget_config=0
+restore_configs=0
 export ASPIRE_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 export PATH="$PATH:$HOME/.dotnet/tools"
+
+cleanup() {
+  local exit_code=$?
+  local cleanup_error=0
+  trap - EXIT
+
+  (cd "$apphost" && aspire stop --non-interactive --nologo >/dev/null 2>&1) || true
+  if (( restore_configs )); then
+    if (( had_aspire_config )); then
+      cp -p "$aspire_backup" "$aspire_config" || cleanup_error=1
+    else
+      rm -f "$aspire_config" || cleanup_error=1
+    fi
+    if (( had_nuget_config )); then
+      cp -p "$nuget_backup" "$nuget_config" || cleanup_error=1
+    else
+      rm -f "$nuget_config" || cleanup_error=1
+    fi
+  fi
+
+  if (( cleanup_error )); then
+    echo "Could not restore the test configuration files; backups remain in $feed." >&2
+  else
+    rm -rf "$feed" || cleanup_error=1
+  fi
+  if (( exit_code == 0 && cleanup_error )); then
+    exit_code=1
+  fi
+  exit "$exit_code"
+}
+trap cleanup EXIT
+
+if [[ -e "$aspire_config" || -L "$aspire_config" ]]; then
+  cp -p "$aspire_config" "$aspire_backup"
+  had_aspire_config=1
+fi
+if [[ -e "$nuget_config" || -L "$nuget_config" ]]; then
+  cp -p "$nuget_config" "$nuget_backup"
+  had_nuget_config=1
+fi
 
 if ! command -v aspire >/dev/null; then
   dotnet tool install --global Aspire.Cli --version "$aspire_version"
 fi
-
-cleanup() {
-  (cd "$apphost" && aspire stop --non-interactive --nologo >/dev/null 2>&1) || true
-  git -C "$root" checkout -- "$apphost/aspire.config.json" 2>/dev/null || true
-  rm -f "$apphost/nuget.config"
-  rm -rf "$feed"
-}
-trap cleanup EXIT
 
 echo "Packing ApimLocal.Aspire.Hosting"
 dotnet pack "$root/src/Aspire/ApimLocal.Aspire.Hosting" -c Release -o "$feed" -nologo -v q
@@ -32,6 +71,7 @@ version="${package#ApimLocal.Aspire.Hosting.}"
 echo "  $version"
 
 cd "$apphost"
+restore_configs=1
 cat > nuget.config <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>

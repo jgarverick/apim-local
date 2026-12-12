@@ -1,5 +1,9 @@
+using System.Net;
+using System.Text.Json;
 using ApimLocal.Contract;
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting;
 
@@ -222,14 +226,17 @@ public static class ApimLocalBuilderExtensions
         ArgumentNullException.ThrowIfNull(gateway);
         ArgumentException.ThrowIfNullOrEmpty(subscription);
 
-        var entry = gateway.Resource.Settings.FindSubscription(subscription)
-            ?? throw new InvalidOperationException(
+        if (gateway.Resource.Settings.FindSubscription(subscription) is null)
+            throw new InvalidOperationException(
                 $"The gateway '{gateway.Resource.Name}' has no subscription named '{subscription}'. Add it with WithSubscription before referencing it.");
 
         builder.WithReference((IResourceBuilder<IResourceWithServiceDiscovery>)(object)gateway);
         return builder.WithEnvironment(context =>
         {
-            context.EnvironmentVariables["APIM__SUBSCRIPTION_KEY"] = entry.Key;
+            var currentEntry = gateway.Resource.Settings.FindSubscription(subscription)
+                ?? throw new InvalidOperationException(
+                    $"The gateway '{gateway.Resource.Name}' has no subscription named '{subscription}'. Add it with WithSubscription before referencing it.");
+            context.EnvironmentVariables["APIM__SUBSCRIPTION_KEY"] = currentEntry.Key;
         });
     }
 
@@ -260,7 +267,18 @@ public static class ApimLocalBuilderExtensions
         });
 
         builder.WithOtlpExporter();
-        builder.WithHttpHealthCheck(GatewayContract.Endpoints.Health, endpointName: ApimLocalResource.HttpEndpointName);
+        var healthCheckName = $"ApimLocal.Aspire.Hosting.HealthCheck/{resource.Name}";
+        var healthCheck = new HealthCheckRegistration(
+            healthCheckName,
+            new GatewayHealthCheck(new EndpointReference(resource, ApimLocalResource.HttpEndpointName)),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: TimeSpan.FromSeconds(5));
+        // Aspire's builder registers HealthCheckService; append its registration without taking a dependency on AddHealthChecks().
+        builder.ApplicationBuilder.Services.Add(
+            Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Singleton<IConfigureOptions<HealthCheckServiceOptions>>(
+                new ConfigureOptions<HealthCheckServiceOptions>(options => options.Registrations.Add(healthCheck))));
+        builder.WithHealthCheck(healthCheckName);
 
         builder.WithUrls(async context =>
         {
@@ -291,6 +309,59 @@ public static class ApimLocalBuilderExtensions
             // Executables can watch files directly, so no polling.
             .WithEnvironment(GatewayContract.Settings.PollIntervalSeconds, "0");
         return Configure(builder);
+    }
+
+    internal static HealthStatus MapHealthResponse(string responseBody, HttpStatusCode statusCode)
+    {
+        if (statusCode is < HttpStatusCode.OK or >= HttpStatusCode.MultipleChoices)
+            return HealthStatus.Unhealthy;
+
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("status", out var status)
+                || status.ValueKind != JsonValueKind.String)
+                return HealthStatus.Unhealthy;
+
+            return status.GetString() switch
+            {
+                GatewayContract.HealthStatus.Ok => HealthStatus.Healthy,
+                GatewayContract.HealthStatus.Degraded => HealthStatus.Degraded,
+                GatewayContract.HealthStatus.Unavailable => HealthStatus.Unhealthy,
+                _ => HealthStatus.Unhealthy,
+            };
+        }
+        catch (JsonException)
+        {
+            return HealthStatus.Unhealthy;
+        }
+    }
+
+    private sealed class GatewayHealthCheck(EndpointReference endpoint) : IHealthCheck
+    {
+        private static readonly HttpClient Client = new();
+
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var address = await endpoint.GetValueAsync(cancellationToken);
+                if (string.IsNullOrEmpty(address))
+                    return HealthCheckResult.Unhealthy("The gateway HTTP endpoint has no allocated address.");
+
+                using var response = await Client.GetAsync(
+                    $"{address.TrimEnd('/')}{GatewayContract.Endpoints.Health}",
+                    cancellationToken);
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                var status = MapHealthResponse(body, response.StatusCode);
+                return new HealthCheckResult(status, $"Gateway health endpoint returned HTTP {(int)response.StatusCode}.");
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return HealthCheckResult.Unhealthy("Failed to query the gateway health endpoint.", exception);
+            }
+        }
     }
 
     /// <summary>

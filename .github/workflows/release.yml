@@ -106,7 +106,7 @@ jobs:
       - name: Pack
         run: |
           dotnet pack src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
-          dotnet pack src/Aspire/ApimLocal.Aspire.Hosting/ApimLocal.Aspire.Hosting.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
+          dotnet pack src/Aspire/ApimLocal.Aspire.Hosting/ApimLocal.Aspire.Hosting.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }} -p:ApimLocalTaggedBuild=${{ needs.version.outputs.publish }}
           ls out
       - name: Smoke-test the installed tool
         run: |
@@ -133,7 +133,7 @@ jobs:
         if: needs.version.outputs.publish == 'true'
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push out/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push "out/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   image:
     needs: version

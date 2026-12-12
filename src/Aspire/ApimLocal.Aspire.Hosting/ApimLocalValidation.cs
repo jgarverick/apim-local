@@ -65,64 +65,315 @@ internal static class ApimLocalValidation
             return;
         }
 
-        var environment = await ResolveEnvironmentAsync(resource, context.CancellationToken);
-        var start = StartInfo(resource, environment);
+        var resolvedEnvironment = await ResolveEnvironmentDetailsAsync(resource, context.CancellationToken);
+        var containerName = resource is ApimLocalResource ? $"apim-local-validation-{Guid.NewGuid():N}" : null;
+        var start = StartInfo(resource, resolvedEnvironment.Values, containerName, resolvedEnvironment.OmittedVariables);
         context.ReportingStep.Log(LogLevel.Information, $"Validating {resource.Settings.ArtifactsPath}");
 
         using var process = new Process { StartInfo = start };
         var lines = new List<string>();
         process.OutputDataReceived += (_, e) => { if (e.Data is { } line) lock (lines) lines.Add(line); };
         process.ErrorDataReceived += (_, e) => { if (e.Data is { } line) lock (lines) lines.Add(line); };
+        var processStarted = false;
+        var processExitedNormally = false;
+        Exception? validationFailure = null;
         try
         {
             process.Start();
+            processStarted = true;
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
             throw new InvalidOperationException($"Couldn't start '{start.FileName}' to validate '{resource.Name}': {ex.Message}", ex);
         }
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        await process.WaitForExitAsync(context.CancellationToken);
-
-        foreach (var line in lines.Where(l => !l.StartsWith("::", StringComparison.Ordinal)))
+        try
         {
-            var level = line.Contains(": error:", StringComparison.Ordinal) || line.StartsWith("Failed:", StringComparison.Ordinal)
-                ? LogLevel.Error
-                : line.Contains(": warning:", StringComparison.Ordinal) ? LogLevel.Warning : LogLevel.Information;
-            context.ReportingStep.Log(level, line);
-        }
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            await WaitForExitAsync(process, context.CancellationToken);
+            processExitedNormally = true;
 
-        if (process.ExitCode != 0)
-        {
-            var first = lines.FirstOrDefault(l => l.Contains(": error:", StringComparison.Ordinal)) ?? lines.LastOrDefault() ?? "no output";
-            throw new InvalidOperationException($"'{resource.Name}' failed validation: {first}");
+            foreach (var line in lines.Where(l => !l.StartsWith("::", StringComparison.Ordinal)))
+            {
+                var level = line.Contains(": error:", StringComparison.Ordinal) || line.StartsWith("Failed:", StringComparison.Ordinal)
+                    ? LogLevel.Error
+                    : line.Contains(": warning:", StringComparison.Ordinal) ? LogLevel.Warning : LogLevel.Information;
+                context.ReportingStep.Log(level, line);
+            }
+
+            if (process.ExitCode != 0)
+            {
+                var first = lines.FirstOrDefault(l => l.Contains(": error:", StringComparison.Ordinal)) ?? lines.LastOrDefault() ?? "no output";
+                throw new InvalidOperationException($"'{resource.Name}' failed validation: {first}");
+            }
         }
+        catch (Exception ex)
+        {
+            validationFailure = ex;
+            throw;
+        }
+        finally
+        {
+            // Docker's --rm handles normal completion. If the client was interrupted, remove by name to
+            // stop the container that can outlive the killed docker process.
+            if (processStarted && !processExitedNormally)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                }
+                catch (Exception ex)
+                {
+                    context.ReportingStep.Log(LogLevel.Error, $"Couldn't terminate validation process '{start.FileName}': {ex.Message}");
+                }
+                try
+                {
+                    await process.WaitForExitAsync(CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    context.ReportingStep.Log(LogLevel.Error, $"Couldn't wait for validation process '{start.FileName}' to exit: {ex.Message}");
+                }
+
+                if (containerName is not null)
+                {
+                    try
+                    {
+                        await RemoveValidationContainerAsync(start.FileName, containerName);
+                    }
+                    catch (Exception ex) when (validationFailure is not null)
+                    {
+                        context.ReportingStep.Log(LogLevel.Error, $"Couldn't remove validation container '{containerName}': {ex.Message}");
+                    }
+                }
+            }
+        }
+    }
+
+    internal static async Task WaitForExitAsync(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (!process.HasExited)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                }
+            }
+
+            await process.WaitForExitAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private static async Task RemoveValidationContainerAsync(string runtime, string containerName)
+    {
+        using var process = Process.Start(ContainerRemovalStartInfo(runtime, containerName))
+            ?? throw new InvalidOperationException($"Couldn't start '{runtime}' to remove validation container '{containerName}'.");
+        var standardError = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync(CancellationToken.None);
+        var error = await standardError;
+        if (process.ExitCode != 0
+            && !error.Contains("no such container", StringComparison.OrdinalIgnoreCase)
+            && !error.Contains("no container with name", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"'{runtime} rm --force {containerName}' failed with exit code {process.ExitCode}: {error.Trim()}");
+        }
+    }
+
+    internal static ProcessStartInfo ContainerRemovalStartInfo(string runtime, string containerName)
+    {
+        var start = new ProcessStartInfo
+        {
+            FileName = runtime,
+            UseShellExecute = false,
+            RedirectStandardError = true,
+        };
+        start.ArgumentList.Add("rm");
+        start.ArgumentList.Add("--force");
+        start.ArgumentList.Add(containerName);
+        return start;
     }
 
     /// <summary>
     /// The settings the gateway would get, with parameter values resolved and endpoints replaced by a stand-in,
-    /// since validation doesn't start anything they'd point at.
+    /// since validation doesn't start anything they'd point at. Environment callbacks run in order, just as
+    /// Aspire builds the resource environment, so later callbacks can override earlier settings.
     /// </summary>
     internal static async Task<Dictionary<string, string>> ResolveEnvironmentAsync(IApimLocalResource resource, CancellationToken cancellationToken)
+        => (await ResolveEnvironmentDetailsAsync(resource, cancellationToken)).Values;
+
+    internal static async Task<ResolvedEnvironment> ResolveEnvironmentDetailsAsync(IApimLocalResource resource, CancellationToken cancellationToken)
     {
         var raw = new Dictionary<string, object>();
-        resource.Settings.WriteTo(raw);
+        var executionContext = new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run);
+        var callbackContext = new EnvironmentCallbackContext(executionContext, resource, raw, cancellationToken);
+        foreach (var callback in resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await callback.Callback(callbackContext);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new InvalidOperationException(
+                    $"Couldn't evaluate environment callback '{callback.Callback.Method.Name}' for '{resource.Name}' during validation.", ex);
+            }
+        }
 
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
+        var omitted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (name, value) in raw)
         {
-            resolved[name] = value switch
+            if (value is null)
             {
-                string text => text,
-                ParameterResource parameter => await parameter.GetValueAsync(cancellationToken) ?? string.Empty,
-                _ => PlaceholderUrl,
-            };
+                omitted.Add(name);
+                continue;
+            }
+            try
+            {
+                resolved[name] = await ResolveEnvironmentValueAsync(value, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new InvalidOperationException($"Couldn't resolve environment variable '{name}' for validation.", ex);
+            }
         }
-        return resolved;
+        return new ResolvedEnvironment(resolved, omitted);
     }
 
-    internal static ProcessStartInfo StartInfo(IApimLocalResource resource, IReadOnlyDictionary<string, string> environment)
+    internal sealed record ResolvedEnvironment(Dictionary<string, string> Values, HashSet<string> OmittedVariables);
+
+    private static async Task<string> ResolveEnvironmentValueAsync(object? value, CancellationToken cancellationToken)
+    {
+        if (value is null) return string.Empty;
+        if (value is string text) return text;
+        if (value is EndpointReference or EndpointReferenceExpression) return PlaceholderUrl;
+        if (value is ReferenceExpression expression)
+        {
+            if (!IsEndpointDependent(expression))
+                return await expression.GetValueAsync(cancellationToken) ?? string.Empty;
+            return await ResolveReferenceExpressionAsync(expression, cancellationToken);
+        }
+
+        if (value is IValueProvider provider)
+        {
+            if (IsEndpointDependent(provider))
+            {
+                await ResolveNonEndpointReferencesAsync(provider, cancellationToken);
+                return PlaceholderUrl;
+            }
+            return await provider.GetValueAsync(cancellationToken) ?? string.Empty;
+        }
+
+        throw new InvalidOperationException($"Can't resolve environment value of type '{value.GetType().FullName}' for validation.");
+    }
+
+    private static async Task ResolveNonEndpointReferencesAsync(object value, CancellationToken cancellationToken)
+        => await ResolveNonEndpointReferencesAsync(
+            value,
+            cancellationToken,
+            new HashSet<object>(ReferenceEqualityComparer.Instance));
+
+    private static async Task ResolveNonEndpointReferencesAsync(
+        object value,
+        CancellationToken cancellationToken,
+        HashSet<object> visited)
+    {
+        if (!visited.Add(value)) return;
+        if (value is ReferenceExpression expression)
+        {
+            await ResolveReferenceExpressionAsync(expression, cancellationToken);
+            return;
+        }
+        if (value is not IValueWithReferences withReferences) return;
+
+        foreach (var reference in withReferences.References)
+        {
+            if (reference is IValueProvider provider)
+            {
+                if (IsEndpointDependent(provider))
+                    await ResolveNonEndpointReferencesAsync(provider, cancellationToken, visited);
+                else
+                    await ResolveEnvironmentValueAsync(provider, cancellationToken);
+            }
+            else
+            {
+                await ResolveNonEndpointReferencesAsync(reference, cancellationToken, visited);
+            }
+        }
+    }
+
+    private static async Task<string> ResolveReferenceExpressionAsync(ReferenceExpression expression, CancellationToken cancellationToken)
+    {
+        if (expression.IsConditional)
+        {
+            if (expression.Condition is null || expression.WhenTrue is null || expression.WhenFalse is null)
+                throw new InvalidOperationException("Can't resolve an incomplete conditional environment expression for validation.");
+            if (IsEndpointDependent(expression.Condition))
+                return PlaceholderUrl;
+
+            var condition = await expression.Condition.GetValueAsync(cancellationToken) ?? string.Empty;
+            var selected = string.Equals(condition, expression.MatchValue, StringComparison.OrdinalIgnoreCase)
+                ? expression.WhenTrue
+                : expression.WhenFalse;
+            return await ResolveReferenceExpressionAsync(selected, cancellationToken);
+        }
+
+        var values = new object[expression.ValueProviders.Count];
+        for (var index = 0; index < expression.ValueProviders.Count; index++)
+        {
+            var provider = expression.ValueProviders[index];
+            var resolved = await ResolveEnvironmentValueAsync(provider, cancellationToken);
+            values[index] = expression.StringFormats[index] switch
+            {
+                null => resolved,
+                "uri" => Uri.EscapeDataString(resolved),
+                var format => throw new InvalidOperationException($"Unsupported Aspire reference-expression format '{format}'."),
+            };
+        }
+        return string.Format(System.Globalization.CultureInfo.InvariantCulture, expression.Format, values);
+    }
+
+    private static bool IsEndpointDependent(object value)
+        => IsEndpointDependent(value, new HashSet<object>(ReferenceEqualityComparer.Instance));
+
+    private static bool IsEndpointDependent(object value, HashSet<object> visited)
+    {
+        if (!visited.Add(value)) return false;
+        return value switch
+        {
+            EndpointReference or EndpointReferenceExpression => true,
+            ReferenceExpression expression =>
+                expression.ValueProviders.Any(provider => IsEndpointDependent(provider, visited))
+                || expression.Condition is not null && IsEndpointDependent(expression.Condition, visited)
+                || expression.WhenTrue is not null && IsEndpointDependent(expression.WhenTrue, visited)
+                || expression.WhenFalse is not null && IsEndpointDependent(expression.WhenFalse, visited)
+                || expression is IValueWithReferences expressionReferences
+                    && expressionReferences.References.Any(reference => IsEndpointDependent(reference, visited)),
+            IValueWithReferences references => references.References.Any(reference => IsEndpointDependent(reference, visited)),
+            _ => false,
+        };
+    }
+
+    internal static ProcessStartInfo StartInfo(
+        IApimLocalResource resource,
+        IReadOnlyDictionary<string, string> environment,
+        string? containerName = null,
+        IEnumerable<string>? omittedEnvironmentVariables = null)
     {
         var settings = resource.Settings;
         var container = resource is ApimLocalResource;
@@ -139,6 +390,10 @@ internal static class ApimLocalValidation
             UseShellExecute = false,
         };
         foreach (var (name, value) in environment) start.Environment[name] = value;
+        if (omittedEnvironmentVariables is not null)
+        {
+            foreach (var name in omittedEnvironmentVariables) start.Environment.Remove(name);
+        }
 
         switch (resource)
         {
@@ -146,6 +401,11 @@ internal static class ApimLocalValidation
                 start.FileName = Environment.GetEnvironmentVariable("ASPIRE_CONTAINER_RUNTIME") is { Length: > 0 } runtime ? runtime : "docker";
                 start.ArgumentList.Add("run");
                 start.ArgumentList.Add("--rm");
+                if (containerName is not null)
+                {
+                    start.ArgumentList.Add("--name");
+                    start.ArgumentList.Add(containerName);
+                }
                 foreach (var mount in image.Annotations.OfType<ContainerMountAnnotation>())
                 {
                     start.ArgumentList.Add("-v");

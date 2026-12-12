@@ -37,12 +37,12 @@ public sealed class ModelTests
     }
 
     [Theory]
-    [InlineData("1.2.0", "1.2.0")]
-    [InlineData("1.2.0+abc123", "1.2.0")]
-    [InlineData("1.2.1-alpha.0.4+abc123", "latest")]
-    [InlineData(null, "latest")]
-    public void Image_tag_follows_the_package_version(string? informationalVersion, string expected)
-        => Assert.Equal(expected, ApimLocalResource.TagFor(informationalVersion));
+    [InlineData("1.2.0", "1.2.0", false)]
+    [InlineData("1.2.0+abc123", "1.2.0", false)]
+    [InlineData("1.2.1-alpha.0.4+abc123", "latest", false)]
+    [InlineData(null, "latest", false)]
+    public void Image_tag_follows_the_package_version(string? informationalVersion, string expected, bool isTaggedBuild)
+        => Assert.Equal(expected, ApimLocalResource.TagFor(informationalVersion, isTaggedBuild));
 
     [Fact]
     public async Task Settings_become_indexed_ApimLocal_variables()

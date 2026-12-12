@@ -43,17 +43,22 @@ public sealed class ApimLocalResource : ContainerResource, IApimLocalResource
     public EndpointReference HttpEndpoint { get; }
 
     /// <summary>
-    /// The image tag that matches this package: its version on a release, or <c>latest</c> for a prerelease
-    /// build between releases, which has no image of its own.
+    /// The image tag that matches this package: its version on a tag, including prerelease tags, or
+    /// <c>latest</c> for a prerelease build between releases, which has no image of its own.
     /// </summary>
     public static string ImageTag { get; } = TagFor(
-        typeof(ApimLocalResource).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+        typeof(ApimLocalResource).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+        IsTaggedBuild());
 
-    internal static string TagFor(string? informationalVersion)
+    internal static string TagFor(string? informationalVersion, bool isTaggedBuild)
     {
         var version = informationalVersion?.Split('+')[0];
-        return string.IsNullOrEmpty(version) || version.Contains('-') ? "latest" : version;
+        return string.IsNullOrEmpty(version) || (version.Contains('-') && !isTaggedBuild) ? "latest" : version;
     }
+
+    private static bool IsTaggedBuild()
+        => typeof(ApimLocalResource).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Any(attribute => attribute.Key == "ApimLocalTaggedBuild" && bool.TryParse(attribute.Value, out var isTagged) && isTagged);
 }
 
 /// <summary>The apim-local gateway as an executable: the <c>apim-local</c> .NET tool, or a local gateway project.</summary>
