@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "path": "catalog",
+    "apiRevision": "1",
+    "isCurrent": true,
+    "displayName": "Catalog API",
+    "protocols": ["https"],
+    "serviceUrl": "https://catalog.internal.contoso.com",
+    "subscriptionRequired": true,
+    "subscriptionKeyParameterNames": { "header": "Ocp-Apim-Subscription-Key", "query": "subscription-key" }
+  }
+}

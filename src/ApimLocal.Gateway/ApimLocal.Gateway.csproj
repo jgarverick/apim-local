@@ -51,4 +51,10 @@
     <EmbeddedResource Include="Local\ui.html" LogicalName="ApimLocal.ui.html" />
   </ItemGroup>
 
+  <!-- The contract with tools that start the gateway, shared with ApimLocal.Aspire.Hosting. -->
+  <ItemGroup>
+    <Compile Include="..\Shared\GatewayContract.cs" Link="Contract\GatewayContract.cs" />
+    <InternalsVisibleTo Include="ApimLocal.Gateway.Tests" />
+  </ItemGroup>
+
 </Project>

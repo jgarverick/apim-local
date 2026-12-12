@@ -23,7 +23,7 @@ tools, and the management key that protects its management API.
 | `GET /_local/api/events` | Server-Sent Events: `request` for each completed request, `config` after each reload (with the expression `generation`), and `cleared`. |
 | `GET /_local/api/policy?api=&op=&product=` | The effective policy XML, with a `__source` attribute on each element. |
 | `GET`, `PUT /_local/api/toggles` | Policies turned off at run time: `{ "disabled": ["validate-jwt"] }`. |
-| `GET /_local/api/ratelimits`, `POST /_local/api/ratelimits/reset` | Rate-limit counters. |
+| `GET /_local/api/ratelimits`, `POST /_local/api/ratelimits/reset` | Rate-limit counters. The reset returns `{ "reset": <number of counters> }`. |
 
 Every gateway response includes an `x-apim-local-request-id` header, which you can use to look
 up its record.

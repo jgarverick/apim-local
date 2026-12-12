@@ -15,7 +15,7 @@ namespace ApimLocal.Local;
 /// </summary>
 public sealed class ManagementKeyMiddleware
 {
-    public const string HeaderName = "X-ApimLocal-Key";
+    public const string HeaderName = ApimLocal.Contract.GatewayContract.ManagementKeyHeader;
     public const string CookieName = "apim-local-key";
 
     /// <summary>Endpoints that policies, backends, or discovery call, so they never require the key.</summary>

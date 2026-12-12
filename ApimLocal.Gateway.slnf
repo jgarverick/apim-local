@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "ApimLocal.sln",
+    "projects": [
+      "src/ApimLocal.Gateway/ApimLocal.Gateway.csproj",
+      "tests/ApimLocal.Gateway.Tests/ApimLocal.Gateway.Tests.csproj"
+    ]
+  }
+}

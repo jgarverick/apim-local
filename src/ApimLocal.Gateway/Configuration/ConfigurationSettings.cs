@@ -29,7 +29,7 @@ namespace ApimLocal.Configuration;
 /// </remarks>
 public static class ConfigurationSettings
 {
-    public const string SectionName = "ApimLocal";
+    public const string SectionName = ApimLocal.Contract.GatewayContract.LocalSettings.Section;
 
     /// <summary>Converts the <c>ApimLocal</c> section to the shape of <c>apim-local.yaml</c>, or null when it's empty.</summary>
     public static JObject? Read(IConfiguration configuration)
