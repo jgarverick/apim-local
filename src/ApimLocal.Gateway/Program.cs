@@ -5,6 +5,9 @@ using ApimLocal.Local;
 using ApimLocal.Pipeline;
 using ApimLocal.Policies;
 
+// apim-local validate [options]: check the configuration and exit, without listening.
+var validate = ValidateCommand.TryTake(ref args);
+
 // Load appsettings.json from the gateway's own folder, not the current folder, so the .NET tool and
 // editors that start the gateway from your workspace get the same logging and defaults as dotnet run.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
@@ -23,6 +26,14 @@ builder.Configuration.AddCommandLine(args, new Dictionary<string, string>
 var portIndex = Array.IndexOf(args, "--port");
 if (portIndex >= 0 && portIndex + 1 < args.Length && int.TryParse(args[portIndex + 1], out var port))
     builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+
+if (validate) ValidateCommand.Configure(builder);
+
+// OpenTelemetry over OTLP, only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
+// YARP logs raw destination URLs and exceptions, which can include backend credentials.
+builder.Logging.AddFilter("Yarp.ReverseProxy.Forwarder", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.AddGatewayTelemetry();
 
 builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));
 builder.Services.AddHttpForwarder();
@@ -44,6 +55,7 @@ builder.Services.AddSingleton<PolicyRuntime>();
 builder.Services.AddSingleton<GatewayPipeline>();
 
 var app = builder.Build();
+if (validate) return ValidateCommand.Run(app.Services, Console.Out, Console.Error);
 
 app.UseMiddleware<ManagementKeyMiddleware>();
 app.MapManagementEndpoints();
@@ -71,5 +83,6 @@ app.Lifetime.ApplicationStarted.Register(() =>
 });
 
 app.Run();
+return 0;
 
 public partial class Program;

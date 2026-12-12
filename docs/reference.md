@@ -7,7 +7,7 @@ tools, and the management key that protects its management API.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /_local/health` | Liveness check. Never requires a management key. |
+| `GET /_local/health` | Health check. Returns `503` with `"status": "unavailable"` until a configuration load succeeds, `200` with `"status": "degraded"` and an `errors` count while the last reload failed and the previous configuration still serves requests, and `200` with `"status": "ok"` otherwise. Never requires a management key. |
 | `GET /_local/api/info` | The gateway's identity for tools: version, management `apiVersion`, process ID, runtime, OS, architecture, whether it's in a container, listening URLs, and its artifacts, settings, overrides, and generated paths. |
 | `GET /_local/api/expressions` | Every compiled expression in the current generation: its policy file, full path, and line, section, policy, generated file and line, full method name, and whether it's an `@{...}` block. |
 | `POST /_local/api/ui-session` | Returns a session, and the page path `/_local/ui?session=...`, for an embedded control surface. Needs the management key when one is set. For details, see [Management key](#management-key). |
@@ -60,6 +60,20 @@ These short options set the settings that tools pass most often. The long `--Gat
 | `--generated <folder>` | `Gateway:GeneratedPath` |
 | `--key <key>` | `Gateway:ManagementKey` |
 | `--port <port>` | Listens on `http://127.0.0.1:<port>`. With `0`, the OS picks a free port. |
+
+### Validate without running
+
+`apim-local validate` loads the artifacts, local settings, and overrides the way the gateway does,
+compiles every policy expression, and exits without listening on a port. It takes the same options:
+
+```bash
+apim-local validate --artifacts apimartifacts --settings apim-local.yaml
+```
+
+Each problem prints as `file:line: error: message`, with the file relative to the current folder.
+On GitHub Actions, it also writes an annotation, so errors show on the pull request's changed
+lines. It exits `0` when everything loads and `1` on any error, which makes it a CI gate before an
+APIOps deployment.
 
 ### Ready line
 

@@ -98,14 +98,15 @@ public sealed class GatewayPipeline
         record.Subscription = context.Subscription?.Id;
 
         var document = snapshot.Policies[(match.Api.Id, match.Operation.Id, context.Product?.Id ?? string.Empty)];
+        TagRequest(System.Diagnostics.Activity.Current, context);
         var section = "inbound";
         try
         {
-            await _runtime.RunAsync(document.Inbound, context);
+            await RunSectionAsync("inbound", document.Inbound, context);
             section = "backend";
-            if (!context.Terminated) await _runtime.RunAsync(document.Backend, context);
+            if (!context.Terminated) await RunSectionAsync("backend", document.Backend, context);
             section = "outbound";
-            if (!context.Terminated) await _runtime.RunAsync(document.Outbound, context);
+            if (!context.Terminated) await RunSectionAsync("outbound", document.Outbound, context);
         }
         catch (Exception ex)
         {
@@ -115,7 +116,7 @@ public sealed class GatewayPipeline
         foreach (var callback in context.AfterResponse)
         {
             try { await callback(context); }
-            catch (Exception ex) { _logger.LogWarning(ex, "After-response callback failed"); }
+            catch (Exception ex) { _logger.LogWarning("After-response callback failed: {ErrorType}", ex.GetType().FullName); }
         }
 
         if (_options.EmitTraceHeader && context.Trace.Count > 0)
@@ -142,6 +143,7 @@ public sealed class GatewayPipeline
 
         record.ElapsedMs = started.Elapsed.TotalMilliseconds;
         _log.Add(record);
+        RecordRequest(started, context.Response.StatusCode, match.Api.Id, match.Operation.Id, context.LastError?.Reason);
 
         _logger.LogInformation("{Method} {Path} → {Status} in {Elapsed:0}ms [{Api}/{Operation}]{Error}",
             logMethod, logPath, context.Response.StatusCode, context.Elapsed.TotalMilliseconds, match.Api.Id, match.Operation.Id,
@@ -167,6 +169,47 @@ public sealed class GatewayPipeline
             Encoding.UTF8.GetBytes(json.ToString()), status: status);
         record.ElapsedMs = started.Elapsed.TotalMilliseconds;
         _log.Add(record);
+        System.Diagnostics.Activity.Current?.SetTag("apim_local.outcome", outcome);
+        RecordRequest(started, status, record.ApiId, null, outcome);
+    }
+
+    /// <summary>Wraps one policy section in a span, so statement spans group under inbound, backend, outbound, or on-error.</summary>
+    private async Task RunSectionAsync(string section, IReadOnlyList<Policy> policies, GatewayContext context)
+    {
+        using var activity = GatewayTelemetry.Source.StartActivity(section);
+        activity?.SetTag("apim_local.policy.section", section);
+        try
+        {
+            await _runtime.RunAsync(policies, context);
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, GatewayTelemetry.ErrorReason(ex));
+            throw;
+        }
+    }
+
+    /// <summary>Adds the matched API, operation, product, and subscription to the request's server span. Never the key.</summary>
+    private static void TagRequest(System.Diagnostics.Activity? activity, GatewayContext context)
+    {
+        if (activity is null) return;
+        activity.SetTag("apim_local.api.id", context.ApiDefinition.Id);
+        activity.SetTag("apim_local.operation.id", context.Operation.Id);
+        if (context.Product is { } product) activity.SetTag("apim_local.product.id", product.Id);
+        if (context.Subscription is { } subscription) activity.SetTag("apim_local.subscription.id", subscription.Id);
+    }
+
+    private static void RecordRequest(System.Diagnostics.Stopwatch started, int status, string? apiId, string? operationId, string? error)
+    {
+        var tags = new System.Diagnostics.TagList
+        {
+            { "apim_local.api.id", apiId ?? "(none)" },
+            { "apim_local.operation.id", operationId ?? "(none)" },
+            { "http.response.status_code", status },
+        };
+        if (error is not null) tags.Add("apim_local.error.reason", error);
+        GatewayTelemetry.Requests.Add(1, tags);
+        GatewayTelemetry.RequestDuration.Record(started.Elapsed.TotalSeconds, tags);
     }
 
     private static async Task<GatewayContext> CreateContextAsync(HttpContext http, string method, string path, RouteMatch match, GatewaySnapshot snapshot)
@@ -248,7 +291,7 @@ public sealed class GatewayPipeline
         var error = ex as PolicyErrorException
                     ?? new PolicyErrorException("gateway", "PolicyExecutionFailure", $"{ex.GetType().Name}: {ex.Message}", 500, inner: ex);
 
-        if (error.StatusCode >= 500) _logger.LogWarning(ex, "{Section} failed: {Source} {Reason}", section, error.Source, error.Reason);
+        if (error.StatusCode >= 500) _logger.LogWarning("{Section} failed: {Source} {Reason} ({ErrorType})", section, error.Source, error.Reason, ex.GetType().FullName);
 
         context.LastError = new LastErrorInfo
         {
@@ -266,11 +309,11 @@ public sealed class GatewayPipeline
 
         try
         {
-            await _runtime.RunAsync(document.OnError, context);
+            await RunSectionAsync("on-error", document.OnError, context);
         }
         catch (Exception onErrorFailure)
         {
-            _logger.LogError(onErrorFailure, "on-error section failed");
+            _logger.LogError("on-error section failed: {ErrorType}", onErrorFailure.GetType().FullName);
             context.Response = ErrorResponse(500, "Internal server error");
         }
     }

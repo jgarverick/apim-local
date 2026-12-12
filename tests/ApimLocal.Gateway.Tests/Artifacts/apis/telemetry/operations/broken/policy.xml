@@ -1,0 +1,15 @@
+<policies>
+  <inbound>
+    <base />
+    <set-variable name="boom" value="@(context.Request.Headers.GetValueOrDefault("x-missing").Length.ToString())" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

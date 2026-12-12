@@ -27,8 +27,8 @@ public static class ManagementEndpoints
 
     public static void MapManagementEndpoints(this WebApplication app)
     {
-        // Liveness only. Never requires a management key, so tools can find a gateway before they have one.
-        app.MapGet("/_local/health", () => Json(new JObject { ["status"] = "ok" }));
+        // Never requires a management key, so tools can find a gateway before they have one.
+        app.MapGet("/_local/health", (ConfigStore store) => Health(store));
 
         app.MapGet("/_local/api/info", (ConfigStore store, ExpressionCompiler compiler, IServer server, IOptions<GatewayOptions> options) =>
         {
@@ -110,4 +110,26 @@ public static class ManagementEndpoints
     }
 
     private static IResult Json(JToken token) => Results.Text(token.ToString(Formatting.None), "application/json");
+
+    /// <summary>
+    /// The gateway's health, for orchestrators and health checks:
+    /// <list type="bullet">
+    /// <item><c>503</c> with <c>"status": "unavailable"</c> until a configuration load succeeds.</item>
+    /// <item><c>200</c> with <c>"status": "degraded"</c> and the error count while the last reload failed and the previous configuration is still serving.</item>
+    /// <item><c>200</c> with <c>"status": "ok"</c> otherwise.</item>
+    /// </list>
+    /// </summary>
+    public static IResult Health(ConfigStore store)
+    {
+        var errors = store.LoadErrors.Count;
+        var (status, code) = (store.HasLoaded, errors) switch
+        {
+            (false, _) => ("unavailable", StatusCodes.Status503ServiceUnavailable),
+            (true, > 0) => ("degraded", StatusCodes.Status200OK),
+            _ => ("ok", StatusCodes.Status200OK),
+        };
+        var body = new JObject { ["status"] = status };
+        if (errors > 0) body["errors"] = errors;
+        return Results.Text(body.ToString(Formatting.None), "application/json", statusCode: code);
+    }
 }

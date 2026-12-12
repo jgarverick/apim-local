@@ -41,7 +41,7 @@ Other folders, such as loggers, diagnostics, tags, and gateways, are ignored.
 
 ## How values are layered
 
-Each setting comes from up to three places. Later sources win:
+Each setting comes from up to four places. Later sources win:
 
 1.  The artifacts folder.
 1.  An optional APIOps publisher override file, such as `configuration.dev.yaml`. The gateway
@@ -49,6 +49,8 @@ Each setting comes from up to three places. Later sources win:
     placeholders with environment variables of the same name, the way your pipeline substitutes
     secrets.
 1.  The local settings file, `apim-local.yaml`.
+1.  `ApimLocal` settings from .NET configuration, usually environment variables. For details, see
+    [Settings from environment variables](#settings-from-environment-variables).
 
 ## Local settings
 
@@ -102,6 +104,36 @@ disabledPolicies:
   - ip-filter
   - authentication-managed-identity
 ```
+
+## Settings from environment variables
+
+You can set backends, API service URLs, named values, and subscriptions without a file, through
+environment variables, command-line arguments, or `appsettings.json`, under the `ApimLocal`
+section. Docker Compose, CI, and Aspire use this to point the gateway at services whose addresses
+they assign.
+
+Each entry has an index and a `Name`, so any name works, including names with characters that
+environment variable names can't hold:
+
+```bash
+ApimLocal__Backends__0__Name=shop-backend
+ApimLocal__Backends__0__Url=http://localhost:5100
+ApimLocal__Backends__0__Headers__x-functions-key=local-key
+ApimLocal__Apis__0__Name=shop
+ApimLocal__Apis__0__ServiceUrl=http://localhost:5100
+ApimLocal__NamedValues__0__Name=jwt-signing-key
+ApimLocal__NamedValues__0__Value=GwjsKV9+TB271zI07FlRSsa1AlGkTR77hHHmUWzn7DU=
+ApimLocal__Subscriptions__0__Name=local-dev
+ApimLocal__Subscriptions__0__Key=local-dev-key
+ApimLocal__Subscriptions__0__Scope=all
+```
+
+For backends, APIs, and named values, the name can also be the key, as in
+`ApimLocal__NamedValues__jwt-issuer=https://issuer.local`.
+
+These settings layer over `apim-local.yaml` entry by entry. An entry with the same name replaces
+the file's backend or named value, updates the file's API, and updates the file's subscription,
+keeping any field it doesn't set, such as `scope`. Every other entry in the file stays.
 
 ## Local OAuth emulator
 

@@ -1,0 +1,21 @@
+<policies>
+  <inbound>
+    <base />
+    <choose>
+      <when condition="@(context.Request.MatchedParameters["id"] == "7")">
+        <set-query-parameter name="lucky" exists-action="override">
+          <value>yes</value>
+        </set-query-parameter>
+      </when>
+    </choose>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

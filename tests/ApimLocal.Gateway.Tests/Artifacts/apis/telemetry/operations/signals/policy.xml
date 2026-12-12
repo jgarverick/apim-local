@@ -1,0 +1,22 @@
+<policies>
+  <inbound>
+    <base />
+    <emit-metric name="Test Calls" value="2" namespace="tests">
+      <dimension name="API ID" />
+      <dimension name="caller" value="@(context.Subscription.Id)" />
+    </emit-metric>
+    <log-to-eventhub logger-id="audit" partition-id="partition-7" partition-key="@(context.Operation.Id)">@("signal from " + context.Subscription.Id)</log-to-eventhub>
+    <return-response>
+      <set-status code="204" reason="No Content" />
+    </return-response>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

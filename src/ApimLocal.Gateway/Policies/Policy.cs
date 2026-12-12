@@ -43,8 +43,10 @@ public sealed class PolicyRuntime
     private readonly RuntimeToggles _toggles;
 
     public PolicyRuntime(BackendForwarder forwarder, RateLimitStore rateLimits, OpenIdConfigurationCache openId,
-        ValueCache valueCache, PolicyHttpClient httpClient, RuntimeToggles toggles, ILogger<PolicyRuntime> logger)
+        ValueCache valueCache, PolicyHttpClient httpClient, RuntimeToggles toggles, ILogger<PolicyRuntime> logger,
+        ILoggerFactory loggerFactory)
     {
+        EventHubLogger = loggerFactory.CreateLogger(LogToEventHubPolicy.LoggerCategory);
         _toggles = toggles;
         Forwarder = forwarder;
         RateLimits = rateLimits;
@@ -60,6 +62,9 @@ public sealed class PolicyRuntime
     public ValueCache ValueCache { get; }
     public PolicyHttpClient HttpClient { get; }
     public ILogger Logger { get; }
+
+    /// <summary>Where log-to-eventhub writes, so its records can be filtered or routed on their own.</summary>
+    public ILogger EventHubLogger { get; }
 
     public async Task RunAsync(IReadOnlyList<Policy> policies, GatewayContext context)
     {
@@ -96,15 +101,36 @@ public sealed class PolicyRuntime
             var parentStep = context.CurrentStep;
             context.CurrentStep = step;
             context.Depth++;
+            // One span per statement. Nested statements (choose, retry, wait) become child spans because
+            // Activity.Current flows through their RunAsync calls.
+            using var activity = GatewayTelemetry.Source.StartActivity(policy.Name);
+            activity?.SetTag("apim_local.policy.name", policy.Name);
+            activity?.SetTag("apim_local.policy.section", section);
+            activity?.SetTag("apim_local.policy.source", policy.Source);
+            var tags = new System.Diagnostics.TagList
+            {
+                { "apim_local.policy.name", policy.Name },
+                { "apim_local.policy.section", section },
+            };
             try
             {
                 await policy.ExecuteAsync(context, this);
                 if (context.Terminated && step.Note is null) step.Note = "Ended the pipeline.";
+                if (context.Terminated) activity?.SetTag("apim_local.policy.ended_pipeline", true);
             }
             catch (Exception ex)
             {
                 step.Status = "error";
+                var reason = GatewayTelemetry.ErrorReason(ex);
                 step.Note ??= ex is PolicyErrorException pe ? $"{pe.Reason}: {pe.Message}" : ex.Message;
+                activity?.SetTag("apim_local.error.reason", reason);
+                activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, reason);
+                activity?.AddEvent(new System.Diagnostics.ActivityEvent("exception", tags: new System.Diagnostics.ActivityTagsCollection
+                {
+                    { "exception.type", ex.GetType().FullName },
+                }));
+                tags.Add("apim_local.error.reason", reason);
+                GatewayTelemetry.PolicyErrors.Add(1, tags);
                 throw;
             }
             finally
@@ -112,6 +138,7 @@ public sealed class PolicyRuntime
                 context.Depth--;
                 context.CurrentStep = parentStep;
                 step.DurationMs = Math.Round((context.Elapsed - started).TotalMilliseconds, 2);
+                GatewayTelemetry.PolicyDuration.Record((context.Elapsed - started).TotalSeconds, tags);
             }
             context.Trace.Add($"{section}/{policy.Name} [{policy.Source}] {step.DurationMs:0.0}ms");
         }
@@ -125,13 +152,15 @@ public sealed class PolicyParseContext
 
     public PolicyParseContext(ExpressionCompiler compiler, IReadOnlyDictionary<string, BackendDefinition> backends,
         List<CompiledExpression> expressions, List<string> warnings, string defaultSource, PolicySection section,
-        IReadOnlySet<string>? disabledPolicies = null)
+        IReadOnlySet<string>? disabledPolicies = null, List<string>? errors = null, bool strictValidation = false)
     {
         DisabledPolicies = disabledPolicies ?? new HashSet<string>();
         Compiler = compiler;
         Backends = backends;
         Expressions = expressions;
         Warnings = warnings;
+        Errors = errors ?? new List<string>();
+        StrictValidation = strictValidation;
         DefaultSource = defaultSource;
         Section = section;
     }
@@ -140,6 +169,8 @@ public sealed class PolicyParseContext
     public IReadOnlyDictionary<string, BackendDefinition> Backends { get; }
     public List<CompiledExpression> Expressions { get; }
     public List<string> Warnings { get; }
+    public List<string> Errors { get; }
+    public bool StrictValidation { get; }
     public string DefaultSource { get; }
     public PolicySection Section { get; }
     public IReadOnlySet<string> DisabledPolicies { get; }
@@ -148,7 +179,7 @@ public sealed class PolicyParseContext
     public HashSet<string> SeenPolicies { get; init; } = new(StringComparer.Ordinal);
 
     public PolicyParseContext WithSection(PolicySection section)
-        => new(Compiler, Backends, Expressions, Warnings, DefaultSource, section, DisabledPolicies) { SeenPolicies = SeenPolicies };
+        => new(Compiler, Backends, Expressions, Warnings, DefaultSource, section, DisabledPolicies, Errors, StrictValidation) { SeenPolicies = SeenPolicies };
 
     public PolicyValue Value(string raw, XElement owner)
     {
@@ -166,10 +197,16 @@ public sealed class PolicyParseContext
         => element.Element(name) is { } child ? Value(child.Value, child) : null;
 
     public void Warn(XElement element, string message)
+        => Report(Warnings, element, message);
+
+    public void Error(XElement element, string message)
+        => Report(Errors, element, message);
+
+    private void Report(List<string> diagnostics, XElement element, string message)
     {
         var source = element.AncestorsAndSelf().Select(e => e.Attribute(SourceAttribute)?.Value).FirstOrDefault(s => s is not null) ?? DefaultSource;
         var at = System.Text.RegularExpressions.Regex.Match(source, @"^(.*?)(?::(\d+))?$");
-        Warnings.Report(new ConfigDiagnostic
+        diagnostics.Report(new ConfigDiagnostic
         {
             Code = "policy",
             File = at.Groups[1].Value,
@@ -201,7 +238,7 @@ public static class PolicyFactory
     private static readonly HashSet<string> NoOpPolicies = new(StringComparer.Ordinal)
     {
         "cache-lookup", "cache-store",
-        "log-to-eventhub", "emit-metric", "azure-openai-emit-token-metric", "llm-emit-token-metric",
+        "azure-openai-emit-token-metric", "llm-emit-token-metric",
         "azure-openai-token-limit", "llm-token-limit", "azure-openai-semantic-cache-lookup",
         "azure-openai-semantic-cache-store", "llm-semantic-cache-lookup", "llm-semantic-cache-store",
         "authentication-managed-identity", "limit-concurrency", "proxy",
@@ -234,6 +271,8 @@ public static class PolicyFactory
                 "mock-response" => new MockResponsePolicy(element, pc),
                 "forward-request" => new ForwardRequestPolicy(element, pc),
                 "trace" => new TracePolicy(element, pc),
+                "emit-metric" => new EmitMetricPolicy(element, pc),
+                "log-to-eventhub" => new LogToEventHubPolicy(element, pc),
                 "check-header" => new CheckHeaderPolicy(element, pc),
                 "validate-jwt" => new ValidateJwtPolicy(element, pc),
                 "rate-limit" => new RateLimitPolicy(element, pc, byKey: false),
