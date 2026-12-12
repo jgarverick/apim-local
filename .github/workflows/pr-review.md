@@ -7,6 +7,12 @@ permissions:
   contents: read
   pull-requests: read
 
+tools:
+  bash: false
+  cli-proxy: false
+  github:
+    min-integrity: none
+
 engine: copilot
 
 safe-outputs:
