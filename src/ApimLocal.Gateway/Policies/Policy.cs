@@ -121,11 +121,14 @@ public sealed class PolicyRuntime
             catch (Exception ex)
             {
                 step.Status = "error";
+                var reason = GatewayTelemetry.ErrorReason(ex);
                 step.Note ??= ex is PolicyErrorException pe ? $"{pe.Reason}: {pe.Message}" : ex.Message;
-                var reason = ex is PolicyErrorException error ? error.Reason : ex.GetType().Name;
                 activity?.SetTag("apim_local.error.reason", reason);
-                activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, step.Note);
-                activity?.AddException(ex);
+                activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, reason);
+                activity?.AddEvent(new System.Diagnostics.ActivityEvent("exception", tags: new System.Diagnostics.ActivityTagsCollection
+                {
+                    { "exception.type", ex.GetType().FullName },
+                }));
                 tags.Add("apim_local.error.reason", reason);
                 GatewayTelemetry.PolicyErrors.Add(1, tags);
                 throw;
@@ -149,13 +152,15 @@ public sealed class PolicyParseContext
 
     public PolicyParseContext(ExpressionCompiler compiler, IReadOnlyDictionary<string, BackendDefinition> backends,
         List<CompiledExpression> expressions, List<string> warnings, string defaultSource, PolicySection section,
-        IReadOnlySet<string>? disabledPolicies = null)
+        IReadOnlySet<string>? disabledPolicies = null, List<string>? errors = null, bool strictValidation = false)
     {
         DisabledPolicies = disabledPolicies ?? new HashSet<string>();
         Compiler = compiler;
         Backends = backends;
         Expressions = expressions;
         Warnings = warnings;
+        Errors = errors ?? new List<string>();
+        StrictValidation = strictValidation;
         DefaultSource = defaultSource;
         Section = section;
     }
@@ -164,6 +169,8 @@ public sealed class PolicyParseContext
     public IReadOnlyDictionary<string, BackendDefinition> Backends { get; }
     public List<CompiledExpression> Expressions { get; }
     public List<string> Warnings { get; }
+    public List<string> Errors { get; }
+    public bool StrictValidation { get; }
     public string DefaultSource { get; }
     public PolicySection Section { get; }
     public IReadOnlySet<string> DisabledPolicies { get; }
@@ -172,7 +179,7 @@ public sealed class PolicyParseContext
     public HashSet<string> SeenPolicies { get; init; } = new(StringComparer.Ordinal);
 
     public PolicyParseContext WithSection(PolicySection section)
-        => new(Compiler, Backends, Expressions, Warnings, DefaultSource, section, DisabledPolicies) { SeenPolicies = SeenPolicies };
+        => new(Compiler, Backends, Expressions, Warnings, DefaultSource, section, DisabledPolicies, Errors, StrictValidation) { SeenPolicies = SeenPolicies };
 
     public PolicyValue Value(string raw, XElement owner)
     {
@@ -190,10 +197,16 @@ public sealed class PolicyParseContext
         => element.Element(name) is { } child ? Value(child.Value, child) : null;
 
     public void Warn(XElement element, string message)
+        => Report(Warnings, element, message);
+
+    public void Error(XElement element, string message)
+        => Report(Errors, element, message);
+
+    private void Report(List<string> diagnostics, XElement element, string message)
     {
         var source = element.AncestorsAndSelf().Select(e => e.Attribute(SourceAttribute)?.Value).FirstOrDefault(s => s is not null) ?? DefaultSource;
         var at = System.Text.RegularExpressions.Regex.Match(source, @"^(.*?)(?::(\d+))?$");
-        Warnings.Report(new ConfigDiagnostic
+        diagnostics.Report(new ConfigDiagnostic
         {
             Code = "policy",
             File = at.Groups[1].Value,

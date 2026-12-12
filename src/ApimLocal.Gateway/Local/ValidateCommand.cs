@@ -43,8 +43,8 @@ public static class ValidateCommand
 
         try
         {
-            var snapshot = loader.Load(sources);
-            foreach (var warning in snapshot.Warnings.ToDiagnostics("warning"))
+            var snapshot = loader.Load(sources with { StrictValidation = true });
+            foreach (var warning in snapshot.WarningDiagnostics)
                 Write(output, warning, sources.ArtifactsRoot, annotate);
 
             output.WriteLine(
@@ -55,6 +55,7 @@ public static class ValidateCommand
         }
         catch (ConfigLoadException ex)
         {
+            foreach (var warning in ex.WarningDiagnostics) Write(output, warning, sources.ArtifactsRoot, annotate);
             foreach (var diagnostic in ex.Diagnostics) Write(errorOutput, diagnostic, sources.ArtifactsRoot, annotate);
             errorOutput.WriteLine($"Failed: {ex.Errors.Count} error(s).");
             return 1;

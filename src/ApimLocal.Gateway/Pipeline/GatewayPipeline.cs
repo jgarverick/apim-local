@@ -116,7 +116,7 @@ public sealed class GatewayPipeline
         foreach (var callback in context.AfterResponse)
         {
             try { await callback(context); }
-            catch (Exception ex) { _logger.LogWarning(ex, "After-response callback failed"); }
+            catch (Exception ex) { _logger.LogWarning("After-response callback failed: {ErrorType}", ex.GetType().FullName); }
         }
 
         if (_options.EmitTraceHeader && context.Trace.Count > 0)
@@ -184,7 +184,7 @@ public sealed class GatewayPipeline
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, GatewayTelemetry.ErrorReason(ex));
             throw;
         }
     }
@@ -291,7 +291,7 @@ public sealed class GatewayPipeline
         var error = ex as PolicyErrorException
                     ?? new PolicyErrorException("gateway", "PolicyExecutionFailure", $"{ex.GetType().Name}: {ex.Message}", 500, inner: ex);
 
-        if (error.StatusCode >= 500) _logger.LogWarning(ex, "{Section} failed: {Source} {Reason}", section, error.Source, error.Reason);
+        if (error.StatusCode >= 500) _logger.LogWarning("{Section} failed: {Source} {Reason} ({ErrorType})", section, error.Source, error.Reason, ex.GetType().FullName);
 
         context.LastError = new LastErrorInfo
         {
@@ -313,7 +313,7 @@ public sealed class GatewayPipeline
         }
         catch (Exception onErrorFailure)
         {
-            _logger.LogError(onErrorFailure, "on-error section failed");
+            _logger.LogError("on-error section failed: {ErrorType}", onErrorFailure.GetType().FullName);
             context.Response = ErrorResponse(500, "Internal server error");
         }
     }

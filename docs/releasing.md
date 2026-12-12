@@ -24,8 +24,9 @@ prefix:
   four commits after `v1.1.0`, so a local or CI build is never mistaken for a release.
 - **In a release:** the workflow's `version` job runs `minver-cli` once and passes the result to the
   other jobs: to .NET as `MinVerVersionOverride`, to the image as the `VERSION` build argument, and to
-  the extension through `npm version`. On a tag push, it fails if MinVer's version doesn't match the
-  tag.
+  the extension through `npm version`. The extension uses only the `major.minor.patch` part of that
+  version for its npm package version and `.vsix` filename; the tool and image keep MinVer's full
+  prerelease version. On a tag push, the workflow fails if MinVer's version doesn't match the tag.
 - **In a container build:** the build context has no git history, so `docker build` without a
   `VERSION` argument gets `0.0.0-local`.
 

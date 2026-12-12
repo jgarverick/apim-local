@@ -84,7 +84,7 @@ public sealed partial class EmitMetricPolicy : Policy
 
 /// <summary>
 /// <c>log-to-eventhub</c>: writes the message as a log record from the <c>ApimLocal.Gateway.EventHub</c>
-/// category, with the logger ID and partition as properties. In Azure the message goes to Event Hubs;
+/// category, with the logger ID, partition ID, and partition key as properties. In Azure the message goes to Event Hubs;
 /// locally it goes to the console log and, when OTLP is on, to the collector with the request's trace.
 /// </summary>
 public sealed class LogToEventHubPolicy : Policy
@@ -109,14 +109,15 @@ public sealed class LogToEventHubPolicy : Policy
         var message = await _message.EvaluateStringAsync(context) ?? string.Empty;
         var partitionKey = _partitionKey is null ? null : await _partitionKey.EvaluateStringAsync(context);
 
-        runtime.EventHubLogger.LogInformation("[log-to-eventhub:{LoggerId}] {Message}", _loggerId, message);
+        runtime.EventHubLogger.LogInformation(
+            "[log-to-eventhub:{LoggerId}] {Message} {PartitionId} {PartitionKey}",
+            _loggerId, message, _partitionId, partitionKey);
         if (_partitionId is not null || partitionKey is not null)
         {
             Activity.Current?.SetTag("apim_local.eventhub.partition_id", _partitionId);
             Activity.Current?.SetTag("apim_local.eventhub.partition_key", partitionKey);
         }
         Activity.Current?.SetTag("apim_local.eventhub.logger_id", _loggerId);
-        context.Trace.Add($"log-to-eventhub[{_loggerId}]: {message}");
         if (context.CurrentStep is { } step) step.Note = $"[{_loggerId}] {(message.Length > 200 ? message[..200] + "…" : message)}";
     }
 }

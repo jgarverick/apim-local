@@ -30,6 +30,9 @@ if (portIndex >= 0 && portIndex + 1 < args.Length && int.TryParse(args[portIndex
 if (validate) ValidateCommand.Configure(builder);
 
 // OpenTelemetry over OTLP, only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
+// YARP logs raw destination URLs and exceptions, which can include backend credentials.
+builder.Logging.AddFilter("Yarp.ReverseProxy.Forwarder", LogLevel.None);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.AddGatewayTelemetry();
 
 builder.Services.Configure<GatewayOptions>(builder.Configuration.GetSection("Gateway"));

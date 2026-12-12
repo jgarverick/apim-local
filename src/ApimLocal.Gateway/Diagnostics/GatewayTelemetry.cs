@@ -47,6 +47,47 @@ public static class GatewayTelemetry
     public static string? OtlpEndpoint(IConfiguration configuration) =>
         configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is { Length: > 0 } endpoint ? endpoint : null;
 
+    /// <summary>Removes URL credentials, query, and fragment before a URL is emitted to telemetry.</summary>
+    public static string SafeUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return "[redacted]";
+        var builder = new UriBuilder(uri) { UserName = "", Password = "", Query = "", Fragment = "" };
+        return builder.Uri.ToString();
+    }
+
+    public static string ErrorReason(Exception exception) =>
+        exception is ApimLocal.Context.PolicyErrorException policy ? policy.Reason : exception.GetType().Name;
+
+    public static TracerProviderBuilder AddGatewayTracing(this TracerProviderBuilder tracing, bool includeLocal = false) => tracing
+        .AddSource(Name)
+        .AddAspNetCoreInstrumentation(options =>
+        {
+            options.Filter = http => includeLocal || !http.Request.Path.StartsWithSegments("/_local");
+            options.RecordException = false;
+        })
+        .AddHttpClientInstrumentation(options => options.RecordException = false)
+        .AddProcessor(new SafeUrlProcessor());
+
+    private sealed class SafeUrlProcessor : BaseProcessor<Activity>
+    {
+        public override void OnEnd(Activity activity)
+        {
+            // .NET 10's HTTP client emits exception events even with RecordException disabled.
+            // Activity events are immutable; do not export a framework span containing one.
+            if (activity.Kind is ActivityKind.Client or ActivityKind.Server &&
+                activity.Events.Any(e => e.Name == "exception"))
+            {
+                activity.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;
+                return;
+            }
+            foreach (var key in new[] { "url.full", "http.url" })
+                if (activity.GetTagItem(key) is string url) activity.SetTag(key, SafeUrl(url));
+            if (activity.GetTagItem("url.query") is not null) activity.SetTag("url.query", "[redacted]");
+            if (activity.Kind is ActivityKind.Client or ActivityKind.Server && activity.Status == ActivityStatusCode.Error)
+                activity.SetStatus(ActivityStatusCode.Error);
+        }
+    }
+
     /// <summary>
     /// Sends traces, metrics, and logs over OTLP when <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> is set, using the
     /// standard <c>OTEL_*</c> variables for the protocol, headers, and service name. Without the variable,
@@ -65,14 +106,7 @@ public static class GatewayTelemetry
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
                 .AddService(builder.Configuration["OTEL_SERVICE_NAME"] ?? DefaultServiceName, serviceVersion: Version))
-            .WithTracing(tracing => tracing
-                .AddSource(Name)
-                .AddAspNetCoreInstrumentation(options =>
-                {
-                    // The control surface polls /_local endpoints; their spans would bury the requests.
-                    options.Filter = http => !http.Request.Path.StartsWithSegments("/_local");
-                })
-                .AddHttpClientInstrumentation())
+            .WithTracing(tracing => tracing.AddGatewayTracing())
             .WithMetrics(metrics => metrics
                 .AddMeter(Name)
                 .AddAspNetCoreInstrumentation()

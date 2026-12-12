@@ -15,22 +15,24 @@ namespace ApimLocal.Configuration;
 
 public sealed class ConfigLoadException : Exception
 {
-    public ConfigLoadException(IReadOnlyList<string> errors)
+    public ConfigLoadException(IReadOnlyList<string> errors, IReadOnlyList<ConfigDiagnostic>? warningDiagnostics = null)
         : base($"Configuration failed to load with {errors.Count} error(s).")
     {
         Errors = errors;
         Diagnostics = errors.ToDiagnostics("error");
+        WarningDiagnostics = warningDiagnostics ?? Array.Empty<ConfigDiagnostic>();
     }
 
     public IReadOnlyList<string> Errors { get; }
 
     /// <summary>The errors with their locations, for tools such as the VS Code extension.</summary>
     public IReadOnlyList<ConfigDiagnostic> Diagnostics { get; }
+    public IReadOnlyList<ConfigDiagnostic> WarningDiagnostics { get; }
 }
 
 /// <summary>What to load: the APIOps artifacts folder plus optional override and overlay files.</summary>
 /// <param name="Settings">Local settings from .NET configuration (<c>ApimLocal__*</c>), layered over the local settings file.</param>
-public sealed record ConfigSources(string ArtifactsRoot, string? OverridesPath, string? LocalSettingsPath, JObject? Settings = null);
+public sealed record ConfigSources(string ArtifactsRoot, string? OverridesPath, string? LocalSettingsPath, JObject? Settings = null, bool StrictValidation = false);
 
 /// <summary>
 /// Loads an APIOps extractor artifacts folder:
@@ -74,8 +76,8 @@ public sealed class ConfigLoader
         var expressions = new List<CompiledExpression>();
         var applied = new List<string> { Path.GetFullPath(root) };
 
-        var overrides = LoadYaml(sources.OverridesPath, errors, warnings, substituteTokens: true);
-        var local = LoadYaml(sources.LocalSettingsPath, errors, warnings, substituteTokens: true);
+        var overrides = LoadYaml(sources.OverridesPath, errors, warnings, sources.StrictValidation, substituteTokens: true);
+        var local = LoadYaml(sources.LocalSettingsPath, errors, warnings, sources.StrictValidation, substituteTokens: true);
         if (overrides is not null) applied.Add(Path.GetFullPath(sources.OverridesPath!));
         if (local is not null) applied.Add(Path.GetFullPath(sources.LocalSettingsPath!));
         if (sources.Settings is not null)
@@ -104,7 +106,7 @@ public sealed class ConfigLoader
                 .ToDictionary(d => Path.GetFileName(d), d => Path.Combine(d, "policy.xml"), StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        var reader = new PolicyReader(root, namedValues, unresolved, fragments, warnings, errors);
+        var reader = new PolicyReader(root, namedValues, unresolved, fragments, warnings, errors, sources.StrictValidation);
 
         var globalMerged = Merge(reader.Read(Path.Combine(root, "policy.xml")) ?? BuiltInDefault, BuiltInDefault);
 
@@ -134,7 +136,7 @@ public sealed class ConfigLoader
 
                 // Without a product: global → API → operation.
                 var withoutProduct = Merge(opPolicy, Merge(apiPolicy, globalMerged));
-                policies[(api.Id, op.Id, string.Empty)] = ParseDocument(withoutProduct, backends, expressions, warnings, disabled, seen, $"apis/{api.Id}/{op.Id}");
+                policies[(api.Id, op.Id, string.Empty)] = ParseDocument(withoutProduct, backends, expressions, warnings, errors, disabled, seen, $"apis/{api.Id}/{op.Id}", sources.StrictValidation);
                 effective[(api.Id, op.Id, string.Empty)] = withoutProduct.ToString();
 
                 // For each product that includes the API: global → product → API → operation.
@@ -142,7 +144,7 @@ public sealed class ConfigLoader
                 {
                     var productMerged = Merge(productPolicies[product.Id], globalMerged);
                     var withProduct = Merge(opPolicy, Merge(apiPolicy, productMerged));
-                    policies[(api.Id, op.Id, product.Id)] = ParseDocument(withProduct, backends, expressions, warnings, disabled, seen, $"apis/{api.Id}/{op.Id}");
+                    policies[(api.Id, op.Id, product.Id)] = ParseDocument(withProduct, backends, expressions, warnings, errors, disabled, seen, $"apis/{api.Id}/{op.Id}", sources.StrictValidation);
                     effective[(api.Id, op.Id, product.Id)] = withProduct.ToString();
                 }
             }
@@ -160,7 +162,7 @@ public sealed class ConfigLoader
         // Compile errors are reported even when other errors exist, but code is only loaded for a clean configuration.
         var build = _compiler.Build(expressions, emit: errors.Count == 0);
         foreach (var diagnostic in build.Diagnostics) errors.Report(diagnostic);
-        if (errors.Count > 0) throw new ConfigLoadException(errors);
+        if (errors.Count > 0) throw new ConfigLoadException(errors, warnings.ToDiagnostics("warning"));
 
         return new GatewaySnapshot
         {
@@ -683,11 +685,12 @@ public sealed class ConfigLoader
     }
 
     private PolicyDocument ParseDocument(XElement merged, IReadOnlyDictionary<string, BackendDefinition> backends,
-        List<CompiledExpression> expressions, List<string> warnings, IReadOnlySet<string> disabled, HashSet<string> seen, string source)
+        List<CompiledExpression> expressions, List<string> warnings, List<string> errors, IReadOnlySet<string> disabled, HashSet<string> seen,
+        string source, bool strictValidation)
     {
         IReadOnlyList<Policy> ParseSection(string name, PolicySection section)
             => PolicyFactory.ParseList(merged.Element(name)!.Elements(),
-                new PolicyParseContext(_compiler, backends, expressions, warnings, source, section, disabled) { SeenPolicies = seen });
+                new PolicyParseContext(_compiler, backends, expressions, warnings, source, section, disabled, errors, strictValidation) { SeenPolicies = seen });
 
         return new PolicyDocument
         {
@@ -722,9 +725,22 @@ public sealed class ConfigLoader
         }
     }
 
-    private static JObject? LoadYaml(string? path, List<string> errors, List<string> warnings, bool substituteTokens)
+    private static JObject? LoadYaml(string? path, List<string> errors, List<string> warnings, bool strictValidation, bool substituteTokens)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+        if (string.IsNullOrEmpty(path)) return null;
+        if (!File.Exists(path))
+        {
+            if (!strictValidation) return null;
+            var fullPath = Path.GetFullPath(path);
+            errors.Report(new ConfigDiagnostic
+            {
+                Code = "config",
+                File = fullPath,
+                Message = $"Configured file '{fullPath}' doesn't exist.",
+                Text = $"Configured file '{fullPath}' doesn't exist.",
+            });
+            return null;
+        }
         try
         {
             var yaml = new DeserializerBuilder().Build().Deserialize<object>(File.ReadAllText(path));
@@ -777,10 +793,11 @@ public sealed class ConfigLoader
         private readonly IReadOnlyDictionary<string, string> _fragments;
         private readonly List<string> _warnings;
         private readonly List<string> _errors;
+        private readonly bool _strictValidation;
         private readonly Dictionary<string, XElement?> _cache = new(StringComparer.Ordinal);
 
         public PolicyReader(string root, IReadOnlyDictionary<string, string> namedValues, IReadOnlyDictionary<string, string> unresolved,
-            IReadOnlyDictionary<string, string> fragments, List<string> warnings, List<string> errors)
+            IReadOnlyDictionary<string, string> fragments, List<string> warnings, List<string> errors, bool strictValidation)
         {
             _root = root;
             _namedValues = namedValues;
@@ -788,6 +805,7 @@ public sealed class ConfigLoader
             _fragments = fragments;
             _warnings = warnings;
             _errors = errors;
+            _strictValidation = strictValidation;
         }
 
         public XElement? Read(string path)
@@ -814,14 +832,17 @@ public sealed class ConfigLoader
                 if (_namedValues.TryGetValue(name, out var value))
                     return value.TrimStart().StartsWith('@') ? value : SecurityElement.Escape(value);
 
-                var message = _unresolved.TryGetValue(name, out var kind)
+                var unresolved = _unresolved.TryGetValue(name, out var kind);
+                var message = unresolved
                     ? $"named value '{name}' is {kind} with no value in the extract. Set it under namedValues in apim-local.yaml."
                     : $"named value '{name}' isn't defined.";
-                _warnings.Report(new ConfigDiagnostic
+                (_strictValidation ? _errors : _warnings).Report(new ConfigDiagnostic
                 {
+                    Severity = _strictValidation ? "error" : "warning",
                     Code = "named-value",
                     File = label,
                     Line = raw[..m.Index].Count(c => c == '\n') + 1,
+                    Column = m.Index - raw.LastIndexOf('\n', m.Index),
                     Message = message,
                     Text = $"{label}: {message}",
                 });

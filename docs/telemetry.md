@@ -39,15 +39,21 @@ Each request through the APIM pipeline has this span tree:
       - For `forward-request` and `send-request`, the outgoing HTTP client span.
 
 A statement that throws, including a policy expression, sets its span's status to error, adds an
-`exception` event with the exception's type, message, and stack trace, and tags the span with
-`apim_local.error.reason`. Its section's span also gets the error status.
+`exception` event with the exception's type, and tags the span with `apim_local.error.reason`.
+Exception messages and stack traces are omitted because they can contain credentials. Its section's
+span also gets the error status with the safe reason.
 
 The gateway passes `traceparent` to the backend and to `send-request` targets, so their spans join
 the same trace. Requests to `/_local` endpoints, such as the control surface's polling, don't
 create spans. Configuration loads create an `apim-local reload` span.
 
 The gateway never records subscription keys, header values, or bodies in span attributes. Query
-strings in URLs are redacted.
+strings, URL credentials, and fragments in emitted URL attributes are removed. YARP forwarder and
+ASP.NET Core hosting request logs are suppressed because they can contain raw request URLs or
+exceptions; the gateway logs a sanitized forwarding failure instead.
+HTTP framework spans with exception events are not exported: .NET can attach raw exception
+messages and stack traces even when exception recording is disabled. The gateway's section and
+statement error spans remain available.
 
 ## Metrics
 

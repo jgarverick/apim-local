@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      extension_version: ${{ steps.v.outputs.extension_version }}
       publish: ${{ steps.v.outputs.publish }}
       stable: ${{ steps.v.outputs.stable }}
     steps:
@@ -78,6 +79,10 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # npm and VSIX metadata use the numeric major.minor.patch version,
+          # even when MinVer's tool and image version is a prerelease.
+          extension_version="${version%%-*}"
+          echo "extension_version=$extension_version" >> "$GITHUB_OUTPUT"
           # The Marketplace and Open VSX take only major.minor.patch.
           if echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "stable=true" >> "$GITHUB_OUTPUT"
@@ -187,7 +192,7 @@ jobs:
       run:
         working-directory: extension
     env:
-      VERSION: ${{ needs.version.outputs.version }}
+      EXTENSION_VERSION: ${{ needs.version.outputs.extension_version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -197,14 +202,14 @@ jobs:
           cache-dependency-path: extension/package-lock.json
       - run: npm ci
       - name: Set the version
-        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+        run: npm version "$EXTENSION_VERSION" --no-git-tag-version --allow-same-version
       - name: Package
-        run: npx vsce package --out "apim-local-$VERSION.vsix"
+        run: npx vsce package --out "apim-local-$EXTENSION_VERSION.vsix"
       - name: Check the package's version
         run: |
-          packaged=$(unzip -p "apim-local-$VERSION.vsix" extension/package.json | jq -r .version)
-          if [ "$packaged" != "$VERSION" ]; then
-            echo "::error::The .vsix has version $packaged, not $VERSION."
+          packaged=$(unzip -p "apim-local-$EXTENSION_VERSION.vsix" extension/package.json | jq -r .version)
+          if [ "$packaged" != "$EXTENSION_VERSION" ]; then
+            echo "::error::The .vsix has version $packaged, not $EXTENSION_VERSION."
             exit 1
           fi
       - uses: actions/upload-artifact@v4
@@ -225,7 +230,7 @@ jobs:
       run:
         working-directory: extension
     env:
-      VSIX: apim-local-${{ needs.version.outputs.version }}.vsix
+      VSIX: apim-local-${{ needs.version.outputs.extension_version }}.vsix
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

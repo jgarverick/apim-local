@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
+using System.Net.Sockets;
 using ApimLocal.Diagnostics;
 using ApimLocal.Policies;
 using Newtonsoft.Json.Linq;
@@ -87,6 +88,76 @@ public sealed class TelemetryTests : IAsyncLifetime
         Assert.NotNull(statement.GetTagItem("apim_local.error.reason"));
         Assert.Equal(ActivityStatusCode.Error, Assert.Single(spans, s => s.DisplayName == "inbound").Status);
         Assert.Single(spans, s => s.DisplayName == "on-error");
+    }
+
+    [Fact]
+    public async Task Failed_forwarding_does_not_export_token_in_spans_or_logs()
+    {
+        const string token = "secret-token-not-for-telemetry";
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var unusedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        await using var gateway = new GatewayHost(settings: new Dictionary<string, string?>
+        {
+            ["ApimLocal:Apis:0:ServiceUrl"] = $"http://127.0.0.1:{unusedPort}",
+            ["Logging:LogLevel:Default"] = "Debug",
+        });
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/telemetry/items/1?access_token={token}&other={token}");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", GatewayHost.SubscriptionKey);
+        var (response, traceId) = await gateway.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+
+        var spans = await gateway.TraceAsync(traceId, s => s.Any(x => x.Kind == ActivityKind.Server && x.GetTagItem("apim_local.api.id") is not null));
+        var section = Assert.Single(spans, s => s.DisplayName == "backend");
+        var statement = Assert.Single(spans, s => s.DisplayName == "forward-request");
+        Assert.Equal(ActivityStatusCode.Error, section.Status);
+        Assert.Equal(ActivityStatusCode.Error, statement.Status);
+        Assert.Equal("BackendConnectionFailure", statement.GetTagItem("apim_local.error.reason"));
+        Assert.Contains(statement.Events, e => e.Name == "exception" && e.Tags.Any(t => t.Key == "exception.type"));
+        Assert.DoesNotContain(spans, s => s.Kind == ActivityKind.Client);
+
+        foreach (var span in spans)
+        {
+            Assert.DoesNotContain(token, span.StatusDescription ?? "", StringComparison.Ordinal);
+            foreach (var (_, value) in span.TagObjects)
+                Assert.DoesNotContain(token, value?.ToString() ?? "", StringComparison.Ordinal);
+            foreach (var evt in span.Events)
+            foreach (var (_, value) in evt.Tags)
+                Assert.DoesNotContain(token, value?.ToString() ?? "", StringComparison.Ordinal);
+        }
+
+        Assert.Contains(gateway.Logs.Records, r => r.Category.Contains("BackendForwarder") && r.Message.Contains("Forwarding"));
+        Assert.Contains(gateway.Logs.Records, r => r.Category.Contains("GatewayPipeline") && r.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+        foreach (var record in gateway.Logs.Records)
+        {
+            Assert.DoesNotContain(token, record.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, record.Exception?.ToString() ?? "", StringComparison.Ordinal);
+            foreach (var value in record.Properties.Values)
+                Assert.DoesNotContain(token, value?.ToString() ?? "", StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Outgoing_http_span_removes_query_from_url()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/telemetry/items/1?unknown=secret-query-value");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", GatewayHost.SubscriptionKey);
+        var (response, traceId) = await _gateway.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var spans = await _gateway.TraceAsync(traceId, s => s.Any(x => x.Kind == ActivityKind.Client));
+        var client = Assert.Single(spans, s => s.Kind == ActivityKind.Client);
+        Assert.Equal($"{_gateway.BaseUrl}/_local/echo/telemetry/items/1", client.GetTagItem("url.full"));
+        Assert.DoesNotContain(spans.SelectMany(s => s.TagObjects), t => t.Value?.ToString()?.Contains("secret-query-value", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public void Safe_url_removes_credentials_and_query()
+    {
+        var uri = new UriBuilder("https://example.com/path") { UserName = "user", Password = "password", Query = "token=secret", Fragment = "fragment" };
+        Assert.Equal("https://example.com/path", GatewayTelemetry.SafeUrl(uri.Uri.ToString()));
+        Assert.Equal("[redacted]", GatewayTelemetry.SafeUrl("not a url?token=secret"));
     }
 
     [Fact]

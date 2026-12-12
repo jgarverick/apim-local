@@ -25,7 +25,7 @@ public sealed class GatewayHost : IAsyncDisposable
 
     private readonly WebApplicationFactory<Program> _factory;
 
-    public GatewayHost(string? artifacts = null, IDictionary<string, string?>? settings = null)
+    public GatewayHost(string? artifacts = null, IDictionary<string, string?>? settings = null, bool captureTelemetry = true)
     {
         Artifacts = artifacts ?? CopyArtifacts();
         Port = FreePort();
@@ -50,11 +50,10 @@ public sealed class GatewayHost : IAsyncDisposable
             // appsettings.json sets Urls to localhost:8080; this replaces it.
             web.UseSetting("Urls", BaseUrl);
             web.ConfigureLogging(logging => logging.AddProvider(Logs));
-            web.ConfigureTestServices(services => services.AddOpenTelemetry().WithTracing(tracing => tracing
-                .AddSource(GatewayTelemetry.Name)
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
-                .AddInMemoryExporter(Spans)));
+            if (captureTelemetry)
+                web.ConfigureTestServices(services => services.AddOpenTelemetry().WithTracing(tracing => tracing
+                    .AddGatewayTracing(includeLocal: true)
+                    .AddInMemoryExporter(Spans)));
         });
         _factory.UseKestrel();
         _factory.StartServer();
@@ -124,18 +123,23 @@ public sealed class GatewayHost : IAsyncDisposable
 
 public sealed class CapturingLoggerProvider : ILoggerProvider
 {
-    public ConcurrentQueue<(string Category, LogLevel Level, string Message)> Records { get; } = new();
+    public ConcurrentQueue<(string Category, LogLevel Level, string Message, IReadOnlyDictionary<string, object?> Properties, bool HasCurrentActivity, Exception? Exception)> Records { get; } = new();
 
     public ILogger CreateLogger(string categoryName) => new Logger(categoryName, Records);
 
     public void Dispose() { }
 
-    private sealed class Logger(string category, ConcurrentQueue<(string, LogLevel, string)> records) : ILogger
+    private sealed class Logger(string category, ConcurrentQueue<(string, LogLevel, string, IReadOnlyDictionary<string, object?>, bool, Exception?)> records) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => records.Enqueue((category, logLevel, formatter(state, exception)));
+        {
+            var properties = state is IEnumerable<KeyValuePair<string, object?>> values
+                ? values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+                : new Dictionary<string, object?>(StringComparer.Ordinal);
+            records.Enqueue((category, logLevel, formatter(state, exception), properties, Activity.Current is not null, exception));
+        }
     }
 }

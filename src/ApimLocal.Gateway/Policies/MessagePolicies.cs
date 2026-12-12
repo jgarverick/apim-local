@@ -225,7 +225,11 @@ public sealed class SetBackendServicePolicy : Policy
         if (_baseUrl is null && _backendId is null)
             throw new PolicyParseException("set-backend-service requires 'base-url' or 'backend-id'.");
         if (_backendId is { IsExpression: false } id && !_backends.ContainsKey(id.ToString()))
-            pc.Warn(element, $"backend-id '{id}' isn't defined in backends.json.");
+        {
+            var message = $"backend-id '{id}' isn't defined in backends.json.";
+            if (pc.StrictValidation) pc.Error(element, message);
+            else pc.Warn(element, message);
+        }
     }
 
     public override async Task ExecuteAsync(GatewayContext context, PolicyRuntime runtime)
