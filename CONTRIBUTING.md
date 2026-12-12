@@ -112,7 +112,7 @@ The [project board](https://github.com/users/jgarverick/projects/3) follows the 
 - **In progress:** the [`project-status.yml`](.github/workflows/project-status.yml) workflow sets this when an issue gets the `in progress` label.
 - **Done:** the project's **Item closed** and **Pull request merged** workflows set this.
 
-`project-status.yml` needs a `PROJECT_TOKEN` repository secret: a fine-grained personal access token with read and write access to projects. Without it, the workflow skips the update and leaves a notice.
+`project-status.yml` needs a `PROJECT_TOKEN` repository secret: a personal access token (classic) with the `project` scope. Fine-grained tokens can't access projects owned by a user account. Without it, the workflow skips the update and leaves a notice.
 
 ## Pull requests
 

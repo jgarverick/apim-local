@@ -6,8 +6,9 @@ name: Project status
 # and setting Done when an issue closes or a pull request merges.
 #
 # GITHUB_TOKEN can't reach user-owned projects, so this uses the
-# PROJECT_TOKEN secret: a fine-grained personal access token with read and
-# write access to projects. Without the secret, the job is skipped.
+# PROJECT_TOKEN secret: a personal access token (classic) with the `project`
+# scope. Fine-grained tokens can't access projects owned by a user account.
+# Without the secret, the job is skipped.
 
 on:
   issues:
