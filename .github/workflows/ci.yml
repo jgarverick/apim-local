@@ -1,8 +1,13 @@
 name: CI
 
+# Runs on pull requests, and on pushes to main once they merge. Changes that touch only
+# documentation skip CI. Code scanning runs separately, on every change.
 on:
   push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
 
 permissions:
   contents: read
