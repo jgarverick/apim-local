@@ -97,6 +97,24 @@ for docs and posts. To capture them again after a UI change:
 
     Run it as a normal user, and under `xvfb-run` on Linux without a display.
 
+## Milestones and issue tracking
+
+Larger features start as a spec in [`docs/specs`](docs/specs), then become a GitHub milestone per stage and an issue per piece of work, grouped under one parent issue.
+
+1. Each milestone is its own branch, pull request, merge, and tag.
+1. When work on an issue starts, add the `in progress` label and comment with the branch name.
+1. While the work is in progress, comment on the issue when a decision, a finding, or a change of scope comes up, and check off acceptance criteria as they're met.
+1. The pull request lists `Closes #n` for each issue it finishes, so merging closes them. Remove the `in progress` label from anything that's still open.
+1. After the tag's release finishes, comment on the parent issue with the version and what shipped, and close the milestone.
+
+The [project board](https://github.com/users/jgarverick/projects/3) follows the issues:
+
+- **Todo:** the project's **Auto-add to project** workflow adds new issues.
+- **In progress:** the [`project-status.yml`](.github/workflows/project-status.yml) workflow sets this when an issue gets the `in progress` label.
+- **Done:** the project's **Item closed** and **Pull request merged** workflows set this.
+
+`project-status.yml` needs a `PROJECT_TOKEN` repository secret: a personal access token (classic) with the `project` scope. Fine-grained tokens can't access projects owned by a user account. Without it, the workflow skips the update and leaves a notice.
+
 ## Pull requests
 
 - Use a clear, descriptive title and explain the problem and solution.

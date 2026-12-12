@@ -12,5 +12,6 @@
 | [How it works](architecture.md) | The request pipeline, policy merging, expression compilation, forwarding, and hot reload |
 | [Release apim-local](releasing.md) | Cutting a release, and the one-time publishing setup |
 | [Ideas for next steps](roadmap.md) | Ideas that aren't planned yet |
+| [Aspire integration spec](specs/aspire-integration.md) | The plan for running apim-local as API Management in Aspire, tracked in [#43](https://github.com/jgarverick/apim-local/issues/43) |
 
 To build, test, or change apim-local, see [Contributing](../CONTRIBUTING.md).
