@@ -51,7 +51,7 @@ Aspire already has every extension point this needs. apim-local lacks three thin
 
 ### apim-local today
 
-- **Delivery:** a .NET tool (`apim-local`) and a container image (`ghcr.io/jgarverick/apim-local`), both at 1.0.0.
+- **Delivery:** a .NET tool (`apim-local`) and a container image (`ghcr.io/jgarverick/apim-local`), both at the latest release version.
 - **Configuration:** an APIOps artifacts folder, plus `apim-local.yaml` for subscription keys, named values, backend URLs, and API service URLs. That file is the only way to set those values; the environment can't.
 - **Management:** a management API under `/_local/api` (reload, toggles, rate-limit reset, requests, events), protected by an optional key. Also `/_local/health` and the control surface at `/_local/ui`.
 - **Telemetry:** none. Policy traces exist only in the gateway's own request store and in the `x-apim-local-trace` response header.
