@@ -20,7 +20,17 @@ dotnet build ApimLocal.sln --configuration Release
 
 ## Tests
 
-The CI workflow runs the following checks from the repository root:
+The gateway's xUnit tests start a real gateway on a free loopback port, so they need no setup.
+They cover telemetry, settings from configuration, health states, and `validate`:
+
+```bash
+dotnet test --project tests/ApimLocal.Gateway.Tests
+```
+
+`global.json` opts `dotnet test` in to Microsoft.Testing.Platform, which xUnit v3 needs on the
+.NET 10 SDK.
+
+The CI workflow also runs the following checks from the repository root:
 
 ```bash
 bash scripts/test-identity.sh

@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "path": "telemetry",
+    "apiRevision": "1",
+    "isCurrent": true,
+    "displayName": "Telemetry test API",
+    "protocols": ["https"],
+    "serviceUrl": "https://telemetry.invalid",
+    "subscriptionRequired": true,
+    "subscriptionKeyParameterNames": { "header": "Ocp-Apim-Subscription-Key", "query": "subscription-key" }
+  }
+}

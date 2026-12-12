@@ -1,0 +1,29 @@
+openapi: 3.0.1
+info:
+  title: Telemetry test API
+  version: '1.0'
+paths:
+  /items/{id}:
+    get:
+      operationId: get-item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The item.
+  /broken:
+    get:
+      operationId: broken
+      responses:
+        '200':
+          description: Never; the policy throws.
+  /signals:
+    get:
+      operationId: signals
+      responses:
+        '200':
+          description: Emits a metric and an Event Hubs log record.

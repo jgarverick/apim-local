@@ -21,10 +21,12 @@ statement it doesn't support yet, and where it behaves differently from APIM.
 | `rate-limit`, `rate-limit-by-key` | In-memory fixed windows, including `increment-condition` and the header and variable attributes. |
 | `cors` | Preflight and simple requests. |
 | `trace` | Writes to the console log. |
+| `emit-metric` | Adds `value` to a counter on the `ApimLocal.Gateway` meter, named after the metric, with each dimension and the namespace as tags. Dimensions without a value get APIM's defaults, such as `API ID` and `Operation ID`. For where metrics go, see [Telemetry](telemetry.md). |
+| `log-to-eventhub` | Writes the message as a log record in the `ApimLocal.Gateway.EventHub` category, with the `logger-id`. Nothing is sent to Event Hubs. |
 | `include-fragment` | Inlined at load time. |
 
 These policies load but are skipped, with a warning at load time: response `cache-lookup` and `cache-store`,
-`log-to-eventhub`, `emit-metric`, the `llm-*` and `azure-openai-*` policies,
+the `llm-*` and `azure-openai-*` policies,
 `authentication-managed-identity`, `limit-concurrency`, and `proxy`. Any other unknown policy is
 also skipped with a warning, so existing artifacts still load.
 

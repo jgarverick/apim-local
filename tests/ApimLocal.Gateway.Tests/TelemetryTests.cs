@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Net;
+using ApimLocal.Diagnostics;
+using ApimLocal.Policies;
+using Newtonsoft.Json.Linq;
+using Xunit;
+
+namespace ApimLocal.Tests;
+
+public sealed class TelemetryTests : IAsyncLifetime
+{
+    private GatewayHost _gateway = null!;
+
+    public ValueTask InitializeAsync()
+    {
+        _gateway = new GatewayHost();
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => _gateway.DisposeAsync();
+
+    [Fact]
+    public async Task Request_has_section_and_statement_spans_under_one_trace_with_the_backend()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/telemetry/items/7");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", GatewayHost.SubscriptionKey);
+
+        var (response, traceId) = await _gateway.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        // The backend is the gateway's own echo endpoint, so its server span shows that traceparent reached it.
+        var spans = await _gateway.TraceAsync(traceId, s => s.Count(x => x.Kind == ActivityKind.Server) >= 2 && s.Any(x => x.DisplayName == "outbound"));
+        var server = Assert.Single(spans, s => s.Kind == ActivityKind.Server && s.GetTagItem("apim_local.api.id") is not null);
+        Assert.Equal("telemetry", server.GetTagItem("apim_local.api.id"));
+        Assert.Equal("get-item", server.GetTagItem("apim_local.operation.id"));
+        Assert.Equal(GatewayHost.SubscriptionName, server.GetTagItem("apim_local.subscription.id"));
+
+        var inbound = Assert.Single(spans, s => s.DisplayName == "inbound");
+        var backend = Assert.Single(spans, s => s.DisplayName == "backend");
+        Assert.Single(spans, s => s.DisplayName == "outbound");
+        Assert.Equal(server.SpanId, inbound.ParentSpanId);
+
+        var setHeader = Assert.Single(spans, s => s.DisplayName == "set-header");
+        Assert.Equal(inbound.SpanId, setHeader.ParentSpanId);
+        Assert.Equal("inbound", setHeader.GetTagItem("apim_local.policy.section"));
+        Assert.Contains("policy.xml", (string)setHeader.GetTagItem("apim_local.policy.source")!);
+
+        // Statements nested in choose are children of the choose span.
+        var choose = Assert.Single(spans, s => s.DisplayName == "choose");
+        var setQuery = Assert.Single(spans, s => s.DisplayName == "set-query-parameter");
+        Assert.Equal(choose.SpanId, setQuery.ParentSpanId);
+
+        var forward = Assert.Single(spans, s => s.DisplayName == "forward-request");
+        Assert.Equal(backend.SpanId, forward.ParentSpanId);
+        var echo = Assert.Single(spans, s => s.Kind == ActivityKind.Server && s != server);
+        Assert.Equal(traceId, echo.TraceId);
+    }
+
+    [Fact]
+    public async Task Subscription_key_never_appears_in_span_attributes()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/telemetry/items/1?subscription-key={GatewayHost.SubscriptionKey}");
+        var (response, traceId) = await _gateway.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var spans = await _gateway.TraceAsync(traceId, s => s.Any(x => x.DisplayName == "outbound"));
+        Assert.NotEmpty(spans);
+        foreach (var span in spans)
+        foreach (var (key, value) in span.TagObjects)
+            Assert.DoesNotContain(GatewayHost.SubscriptionKey, value?.ToString() ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Throwing_expression_records_an_exception_event_on_its_statement()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/telemetry/broken");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", GatewayHost.SubscriptionKey);
+
+        var (response, traceId) = await _gateway.SendAsync(request);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+
+        var spans = await _gateway.TraceAsync(traceId, s => s.Any(x => x.DisplayName == "on-error"));
+        var statement = Assert.Single(spans, s => s.DisplayName == "set-variable");
+        Assert.Equal(ActivityStatusCode.Error, statement.Status);
+        Assert.Contains(statement.Events, e => e.Name == "exception");
+        Assert.NotNull(statement.GetTagItem("apim_local.error.reason"));
+        Assert.Equal(ActivityStatusCode.Error, Assert.Single(spans, s => s.DisplayName == "inbound").Status);
+        Assert.Single(spans, s => s.DisplayName == "on-error");
+    }
+
+    [Fact]
+    public async Task Emit_metric_adds_to_a_counter_and_log_to_eventhub_writes_a_log_record()
+    {
+        var measurements = new List<(double Value, Dictionary<string, object?> Tags)>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == GatewayTelemetry.Name && instrument.Name == "Test_Calls") l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<double>((_, value, tags, _) =>
+        {
+            lock (measurements) measurements.Add((value, tags.ToArray().ToDictionary(t => t.Key, t => t.Value)));
+        });
+        listener.Start();
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/telemetry/signals");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", GatewayHost.SubscriptionKey);
+        var (response, _) = await _gateway.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        (double Value, Dictionary<string, object?> Tags) measurement;
+        lock (measurements) measurement = Assert.Single(measurements);
+        Assert.Equal(2, measurement.Value);
+        Assert.Equal("telemetry", measurement.Tags["API ID"]);
+        Assert.Equal(GatewayHost.SubscriptionName, measurement.Tags["caller"]);
+        Assert.Equal("tests", measurement.Tags["apim_local.metric.namespace"]);
+
+        Assert.Contains(_gateway.Logs.Records, r =>
+            r.Category == LogToEventHubPolicy.LoggerCategory && r.Message.Contains("audit") && r.Message.Contains($"signal from {GatewayHost.SubscriptionName}"));
+    }
+
+    [Theory]
+    [InlineData("Test Calls", "Test_Calls")]
+    [InlineData("requests/sec", "requests/sec")]
+    [InlineData("1st", "metric_1st")]
+    public void Metric_names_become_valid_instrument_names(string name, string expected)
+        => Assert.Equal(expected, EmitMetricPolicy.InstrumentName(name));
+
+    [Fact]
+    public async Task Health_is_ok_after_a_successful_load()
+    {
+        var response = await _gateway.Client.GetAsync("/_local/health", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("ok", JObject.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))["status"]?.ToString());
+    }
+}

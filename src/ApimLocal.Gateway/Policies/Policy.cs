@@ -43,8 +43,10 @@ public sealed class PolicyRuntime
     private readonly RuntimeToggles _toggles;
 
     public PolicyRuntime(BackendForwarder forwarder, RateLimitStore rateLimits, OpenIdConfigurationCache openId,
-        ValueCache valueCache, PolicyHttpClient httpClient, RuntimeToggles toggles, ILogger<PolicyRuntime> logger)
+        ValueCache valueCache, PolicyHttpClient httpClient, RuntimeToggles toggles, ILogger<PolicyRuntime> logger,
+        ILoggerFactory loggerFactory)
     {
+        EventHubLogger = loggerFactory.CreateLogger(LogToEventHubPolicy.LoggerCategory);
         _toggles = toggles;
         Forwarder = forwarder;
         RateLimits = rateLimits;
@@ -60,6 +62,9 @@ public sealed class PolicyRuntime
     public ValueCache ValueCache { get; }
     public PolicyHttpClient HttpClient { get; }
     public ILogger Logger { get; }
+
+    /// <summary>Where log-to-eventhub writes, so its records can be filtered or routed on their own.</summary>
+    public ILogger EventHubLogger { get; }
 
     public async Task RunAsync(IReadOnlyList<Policy> policies, GatewayContext context)
     {
@@ -220,7 +225,7 @@ public static class PolicyFactory
     private static readonly HashSet<string> NoOpPolicies = new(StringComparer.Ordinal)
     {
         "cache-lookup", "cache-store",
-        "log-to-eventhub", "emit-metric", "azure-openai-emit-token-metric", "llm-emit-token-metric",
+        "azure-openai-emit-token-metric", "llm-emit-token-metric",
         "azure-openai-token-limit", "llm-token-limit", "azure-openai-semantic-cache-lookup",
         "azure-openai-semantic-cache-store", "llm-semantic-cache-lookup", "llm-semantic-cache-store",
         "authentication-managed-identity", "limit-concurrency", "proxy",
@@ -253,6 +258,8 @@ public static class PolicyFactory
                 "mock-response" => new MockResponsePolicy(element, pc),
                 "forward-request" => new ForwardRequestPolicy(element, pc),
                 "trace" => new TracePolicy(element, pc),
+                "emit-metric" => new EmitMetricPolicy(element, pc),
+                "log-to-eventhub" => new LogToEventHubPolicy(element, pc),
                 "check-header" => new CheckHeaderPolicy(element, pc),
                 "validate-jwt" => new ValidateJwtPolicy(element, pc),
                 "rate-limit" => new RateLimitPolicy(element, pc, byKey: false),
