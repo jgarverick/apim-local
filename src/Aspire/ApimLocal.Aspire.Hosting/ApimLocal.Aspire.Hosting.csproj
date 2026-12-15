@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Builds against the oldest supported Aspire, so AppHosts on Aspire 13.6 and later can use it. -->
+  <!-- Targets .NET 10, like the rest of the repository, and builds against the oldest supported Aspire, so
+       AppHosts on Aspire 13.6 and later can use it. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
