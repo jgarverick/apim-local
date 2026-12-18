@@ -129,9 +129,11 @@ public sealed class ConfigLoader
             var apiPolicy = reader.Read(Path.Combine(apiDir, "policy.xml")) ?? BaseOnly;
             var opPolicyFiles = FindOperationPolicies(apiDir);
 
+            foreach (var op in api.Operations) op.Matcher = new UrlTemplateMatcher(op.UrlTemplate);
+            api.MatchOrder = api.Operations.OrderByDescending(o => o.Matcher!.Specificity).ToArray();
+
             foreach (var op in api.Operations)
             {
-                op.Matcher = new UrlTemplateMatcher(op.UrlTemplate);
                 var opPolicy = opPolicyFiles.TryGetValue(op.Id, out var opFile) ? reader.Read(opFile) ?? BaseOnly : BaseOnly;
 
                 // Without a product: global → API → operation.
