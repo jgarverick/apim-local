@@ -40,6 +40,9 @@ public sealed class ApiDefinition
     public string RoutePrefix { get; set; } = string.Empty;
 
     public List<OperationDefinition> Operations { get; set; } = new();
+
+    /// <summary>The operations, most specific URL template first. Built once at load so routing doesn't sort per request.</summary>
+    internal IReadOnlyList<OperationDefinition> MatchOrder { get; set; } = Array.Empty<OperationDefinition>();
 }
 
 public sealed class OperationDefinition

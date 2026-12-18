@@ -95,7 +95,7 @@ public sealed class GatewaySnapshot
         var remainder = path.Length > api.RoutePrefix.Length ? path[api.RoutePrefix.Length..] : "/";
 
         RouteMatch? pathOnlyMatch = null;
-        foreach (var op in api.Operations.OrderByDescending(o => o.Matcher!.Specificity))
+        foreach (var op in api.MatchOrder)
         {
             if (!op.Matcher!.TryMatch(remainder, out var parameters)) continue;
             if (op.Method == "*" || op.Method.Equals(method, StringComparison.OrdinalIgnoreCase))
