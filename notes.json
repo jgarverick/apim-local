@@ -18,6 +18,12 @@
       "checked_at": "2026-12-20",
       "result": "Open issues are Aspire roadmap items (maintainer: no PRs for #58-#62), automation reports, and repo-assist branches; none fixable.",
       "follow_up": null
+    },
+    {
+      "area": "tests",
+      "checked_at": "2026-12-20",
+      "result": "Added AccessPolicyTests (check-header, rate-limit, ip-filter) on branch repo-assist/test-access-policies-20261220; 36 gateway tests pass. Needs XDG_RUNTIME_DIR set for dotnet in runner.",
+      "follow_up": "Next gaps: AccessPolicies validate-jwt, MessagePolicies, FlowPolicies, BackendForwarder."
     }
   ],
   "completed_actions": [],
