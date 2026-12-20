@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "cursors": {
+    "labelling_after": null,
+    "investigation_after": null
+  },
+  "issues": [],
+  "fixes": [],
+  "checks": [
+    {
+      "area": "docs",
+      "checked_at": "2026-12-20",
+      "result": "Aspire spec today-section was stale vs A0; fixed in branch repo-assist/basics-spec-today-20261220. Doc relative links resolve; policies.md matches registry.",
+      "follow_up": null
+    },
+    {
+      "area": "repo_assist_prs",
+      "checked_at": "2026-12-20",
+      "result": "Open issues are Aspire roadmap items (maintainer: no PRs for #58-#62), automation reports, and repo-assist branches; none fixable.",
+      "follow_up": null
+    }
+  ],
+  "completed_actions": [],
+  "priorities": []
+}
