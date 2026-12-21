@@ -21,9 +21,9 @@
     },
     {
       "area": "tests",
-      "checked_at": "2026-12-20",
-      "result": "Added AccessPolicyTests (check-header, rate-limit, ip-filter) on branch repo-assist/test-access-policies-20261220; 36 gateway tests pass. Needs XDG_RUNTIME_DIR set for dotnet in runner.",
-      "follow_up": "Next gaps: AccessPolicies validate-jwt, MessagePolicies, FlowPolicies, BackendForwarder."
+      "checked_at": "2026-12-21",
+      "result": "Added FlowPolicyTests (choose, return-response, mock-response, cors) on branch repo-assist/test-flow-policies-20261221; 12 pass. Earlier branches: access-policies (20261220), message-policies (20261221, issue #86 as PR creation was blocked).",
+      "follow_up": "Next gaps: AccessPolicies validate-jwt, IntegrationPolicies, BackendForwarder."
     }
   ],
   "completed_actions": [],
