@@ -10,8 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
-    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
     <!-- In your own AppHost: <PackageReference Include="ApimLocal.Aspire.Hosting" Version="..." /> -->
     <ProjectReference Include="..\..\..\src\Aspire\ApimLocal.Aspire.Hosting\ApimLocal.Aspire.Hosting.csproj" />
   </ItemGroup>
