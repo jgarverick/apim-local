@@ -77,7 +77,7 @@ public sealed class AccessPolicyTests
     }
 
     [Fact]
-    public async Task Rate_limit_by_key_counts_each_key_separately_and_increment_condition_skips_failures()
+    public async Task Rate_limit_by_key_counts_each_key_separately_and_a_false_increment_condition_never_counts()
     {
         await using var gateway = await StartAsync("""
             <rate-limit-by-key calls="1" renewal-period="60" counter-key="@(context.Request.Headers.GetValueOrDefault("x-client", "none"))" />
