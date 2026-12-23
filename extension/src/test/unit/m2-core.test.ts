@@ -40,21 +40,21 @@ describe("sources", () => {
     assert.strictEqual(mapDockerSettingsPath(gateway.localSettings, false, gateway, host), gateway.localSettings);
   });
 
-  it("serializes policy changes and reads gateway toggles before applying each change", async () => {
+  it("serializes policy updates and uses single-policy operations", async () => {
     const disabled = new Set<string>(["a"]);
     const reads: string[][] = [];
-    const writes: string[][] = [];
+    const writes: [string, boolean][] = [];
     const client = {
       async toggles() {
         const state = [...disabled];
         reads.push(state);
         return state;
       },
-      async setToggles(next: string[]) {
-        writes.push(next);
+      async setPolicyDisabled(name: string, off: boolean) {
+        writes.push([name, off]);
         await new Promise(resolve => setTimeout(resolve, 5));
-        disabled.clear();
-        next.forEach(name => disabled.add(name));
+        if (off) disabled.add(name);
+        else disabled.delete(name);
         return [...disabled];
       },
     };
@@ -63,10 +63,30 @@ describe("sources", () => {
     const refresh = updates.read(client);
     const second = updates.update(client, [["b", false]]);
     await Promise.all([first, refresh, second]);
-    assert.deepStrictEqual(reads, [["a"], [], []]);
-    assert.deepStrictEqual(writes, [[], ["b"]]);
+    assert.deepStrictEqual(reads, [[], [], ["b"]]);
+    assert.deepStrictEqual(writes, [["a", false], ["b", true]]);
     assert.deepStrictEqual(await refresh, []);
     assert.deepStrictEqual([...disabled], ["b"]);
+  });
+
+  it("does not lose policy changes from independent toggle clients", async () => {
+    const disabled = new Set<string>(["a"]);
+    const client = {
+      async toggles() { return [...disabled]; },
+      async setPolicyDisabled(name: string, off: boolean) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        if (off) disabled.add(name);
+        else disabled.delete(name);
+        return [...disabled];
+      },
+    };
+
+    await Promise.all([
+      new PolicyToggleUpdates().update(client, [["b", false]]),
+      new PolicyToggleUpdates().update(client, [["c", false]]),
+    ]);
+
+    assert.deepStrictEqual([...disabled].sort(), ["a", "b", "c"]);
   });
 
   it("compares paths ignoring case except on Linux", () => {

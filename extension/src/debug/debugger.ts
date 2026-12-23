@@ -63,7 +63,16 @@ export class GatewayDebugger implements vscode.Disposable {
       return "failed";
     }
     if (this.controller.current.status !== "running") {
-      await this.controller.start();
+      // A gateway Aspire is already running on these artifacts is the one to debug, not a second one.
+      await this.controller.aspireGateways.ready();
+      await this.controller.aspireGateways.refresh();
+      const aspire = this.controller.ownAspireGateways();
+      if (aspire.length) {
+        const gateway = await this.controller.aspireGateways.pick(aspire);
+        if (!gateway) return "not-running";
+        await this.controller.attachAspire(gateway);
+      }
+      else await this.controller.start();
       if (!this.controller.gateway) return "not-running";
     }
     const s = this.controller.current;
@@ -77,11 +86,16 @@ export class GatewayDebugger implements vscode.Disposable {
     let config: CoreclrAttach;
     if (s.info?.inContainer) {
       if (!connection?.containerId) {
-        void vscode.window.showWarningMessage("Debugging a gateway in a container works for containers the extension started. Start the gateway in Docker mode from VS Code.");
+        void vscode.window.showWarningMessage("Debugging a gateway in a container works for containers that the extension or Aspire started. Start the gateway in Docker mode, or select Attach to Aspire.");
         return "unsupported";
       }
       if (!isMicrosoftVsCode(vscode.env.appName)) {
         void vscode.window.showWarningMessage(`Debugging in a container uses Microsoft's vsdbg debugger, whose license allows it only with Microsoft's builds of Visual Studio Code, not ${vscode.env.appName}. Run the gateway in local mode to debug it here.`);
+        return "unsupported";
+      }
+      // For an Aspire gateway, the container's ID comes from a file in the workspace.
+      if (s.aspire && !vscode.workspace.isTrusted) {
+        void vscode.window.showWarningMessage("Debugging puts a debugger in the container that this workspace names, so it needs a trusted workspace.");
         return "unsupported";
       }
       const ready = await this.prepareContainer(connection.containerId);

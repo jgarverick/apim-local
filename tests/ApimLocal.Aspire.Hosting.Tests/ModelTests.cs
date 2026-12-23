@@ -148,6 +148,24 @@ public sealed class ModelTests
         Assert.Contains("apim-local-reset-rate-limits", commands);
     }
 
+    [Theory]
+    [InlineData("apim-local-mint-token", "subject", "roles")]
+    [InlineData("apim-local-effective-policy", "operation", "product")]
+    [InlineData("apim-local-toggle-policy", "policy", "state")]
+    public void Prompting_commands_declare_their_arguments_in_order(string command, params string[] arguments)
+    {
+        var apim = Builder().AddApimLocal("apim");
+        var annotation = Assert.Single(apim.Resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == command);
+        Assert.Equal(arguments, annotation.Arguments.Select(a => a.Name));
+    }
+
+    [Fact]
+    public async Task Breakpoints_go_in_the_policy_files()
+    {
+        var apim = Builder().AddApimLocal("apim");
+        Assert.Equal("policy", (await EnvironmentAsync(apim.Resource))[GatewayContract.Settings.ExpressionSourceMapping]);
+    }
+
     [Fact]
     public async Task Validation_runs_the_image_with_the_mounts_and_the_variables_by_name()
     {

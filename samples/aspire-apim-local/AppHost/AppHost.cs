@@ -15,6 +15,8 @@ var apim = builder.Configuration["ApimLocal:Mode"] switch
 
 apim.WithBackend("catalog-backend", catalog)
     .WithSubscription("local-dev", key, scope: "all")
+    // Signs the tokens that the dashboard's Mint dev token command returns. It's for local use only.
+    .WithNamedValue("jwt-signing-key", "YXBpbS1sb2NhbC1zYW1wbGUtc2lnbmluZy1rZXktZm9yLWRldg==")
     .WaitFor(catalog);
 
 builder.AddDotnetProject("storefront", "../Storefront/Storefront.csproj")

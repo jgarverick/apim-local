@@ -102,6 +102,8 @@ export class GatewayClient {
         method,
         headers: { ...this.headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
+        // The key goes only to the address it was given for, so a redirect is an error.
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
@@ -164,6 +166,18 @@ export class GatewayClient {
 
   async setToggles(disabled: string[]): Promise<string[]> {
     return (await this.request<{ disabled: string[] }>("PUT", "/_local/api/toggles", { disabled })).disabled;
+  }
+
+  /** Turns one policy off or on, without touching the others. */
+  async setPolicyDisabled(policy: string, disabled: boolean): Promise<string[]> {
+    try {
+      return (await this.request<{ disabled: string[] }>("PUT", `/_local/api/toggles/${encodeURIComponent(policy)}`, { disabled })).disabled;
+    } catch (err) {
+      if (!(err instanceof GatewayHttpError) || err.status !== 404) throw err;
+      // Gateways before 1.3 only replace the whole list.
+      const others = (await this.toggles()).filter(name => name !== policy);
+      return this.setToggles(disabled ? [...others, policy] : others);
+    }
   }
 
   resetRateLimits(): Promise<unknown> {

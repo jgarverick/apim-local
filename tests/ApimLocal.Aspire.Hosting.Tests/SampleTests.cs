@@ -15,6 +15,7 @@ namespace ApimLocal.Aspire.Tests;
 public sealed class SampleTests(SampleFixture sample) : IClassFixture<SampleFixture>
 {
     private const string Key = SampleFixture.Key;
+    private const string ToggledPolicy = "rate-limit-by-key";
     private DistributedApplication App => sample.App;
 
     [Fact]
@@ -75,6 +76,86 @@ public sealed class SampleTests(SampleFixture sample) : IClassFixture<SampleFixt
         var reset = await commands.ExecuteCommandAsync("apim", "apim-local-reset-rate-limits", TestContext.Current.CancellationToken);
         Assert.True(reset.Success, reset.Message);
         Assert.StartsWith("Reset ", reset.Message);
+    }
+
+    [Fact]
+    public async Task Effective_policy_command_returns_the_merged_policy()
+    {
+        var result = await RunAsync("apim-local-effective-policy", ("operation", "catalog/get-item"));
+        Assert.True(result.Success, result.Message);
+        // The API's policy and the operation's policy, merged.
+        Assert.Contains("catalog-backend", result.Data!.Value);
+        Assert.Contains("return-response", result.Data.Value);
+        Assert.DoesNotContain("__source", result.Data.Value);
+
+        Assert.False((await RunAsync("apim-local-effective-policy", ("operation", "catalog/nope"))).Success);
+    }
+
+    [Fact]
+    public async Task Toggle_policy_command_turns_a_policy_off_and_on()
+    {
+        // The rate limit isn't what the other tests check, so they can run while it's off.
+        var off = await RunAsync("apim-local-toggle-policy", ("policy", ToggledPolicy), ("state", "off"));
+        Assert.True(off.Success, off.Message);
+        Assert.Equal($"{ToggledPolicy} is off. Turned off now: {ToggledPolicy}.", off.Message);
+
+        var on = await RunAsync("apim-local-toggle-policy", ("policy", ToggledPolicy), ("state", "on"));
+        Assert.Equal($"{ToggledPolicy} is on. No policies are turned off.", on.Message);
+
+        Assert.False((await RunAsync("apim-local-toggle-policy", ("policy", "nope"), ("state", "off"))).Success);
+    }
+
+    [Fact]
+    public async Task Mint_token_command_returns_a_token_with_the_subject_and_roles()
+    {
+        var result = await RunAsync("apim-local-mint-token", ("subject", "casey"), ("roles", "reader, writer"));
+        Assert.True(result.Success, result.Message);
+        var payload = result.Data!.Value.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        var claims = JsonDocument.Parse(Convert.FromBase64String(payload.PadRight((payload.Length + 3) / 4 * 4, '='))).RootElement;
+        Assert.Equal("casey", claims.GetProperty("sub").GetString());
+        Assert.Equal(["reader", "writer"], claims.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public async Task Discovery_file_lets_an_editor_connect_and_disappears_when_the_gateway_stops()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var entry = await WaitForEntryAsync(present: true);
+        Assert.Equal("project", entry!.Mode);
+        Assert.Equal(Environment.ProcessId, entry.AppHostProcessId);
+
+        using var client = new HttpClient();
+        client.DefaultRequestHeaders.Add("X-ApimLocal-Key", entry.ManagementKey);
+        var info = JsonDocument.Parse(await client.GetStringAsync(entry.Url + "/_local/api/info", token)).RootElement;
+        Assert.Equal(entry.ProcessId, info.GetProperty("processId").GetInt32());
+        Assert.Equal("policy", info.GetProperty("expressionSourceMapping").GetString());
+
+        var commands = App.Services.GetRequiredService<ResourceCommandService>();
+        await commands.ExecuteCommandAsync("apim", KnownResourceCommands.StopCommand, token);
+        await WaitForEntryAsync(present: false);
+
+        await commands.ExecuteCommandAsync("apim", KnownResourceCommands.StartCommand, token);
+        var restarted = await WaitForEntryAsync(present: true);
+        Assert.NotEqual(entry.ProcessId, restarted!.ProcessId);
+        await App.ResourceNotifications.WaitForResourceHealthyAsync("apim", token);
+    }
+
+    private Task<ExecuteCommandResult> RunAsync(string command, params (string Name, string Value)[] arguments)
+        => App.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync("apim", command,
+            new InteractionInputCollection(arguments.Select(a => new InteractionInput { Name = a.Name, InputType = InputType.Text, Value = a.Value }).ToList()),
+            TestContext.Current.CancellationToken);
+
+    /// <summary>This AppHost's gateway in the discovery file, once it's there, or null once it's gone.</summary>
+    private async Task<DiscoveryEntry?> WaitForEntryAsync(bool present)
+    {
+        var gateway = App.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<IApimLocalResource>().Single();
+        var file = DiscoveryFile.PathFor(gateway.Settings.ArtifactsPath)!;
+        for (var deadline = DateTime.UtcNow.AddMinutes(2); DateTime.UtcNow < deadline; await Task.Delay(200, TestContext.Current.CancellationToken))
+        {
+            var entry = DiscoveryFile.Read(file).FirstOrDefault(e => e.AppHostProcessId == Environment.ProcessId);
+            if (entry is not null == present) return entry;
+        }
+        throw new TimeoutException($"{file} never {(present ? "had" : "lost")} this gateway.");
     }
 }
 

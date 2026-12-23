@@ -6,7 +6,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Aspire.Hosting;
 
 /// <summary>Dashboard commands that call the gateway's management API with the key the AppHost generated.</summary>
-internal static class ApimLocalCommands
+internal static partial class ApimLocalCommands
 {
     public const string ReloadCommand = "apim-local-reload";
     public const string ResetRateLimitsCommand = "apim-local-reset-rate-limits";
@@ -40,6 +40,8 @@ internal static class ApimLocalCommands
                 GetCommandResult = async context => ResetResult(await ReadAsync(context.Response, context.CancellationToken)),
                 UpdateState = EnabledWhenHealthy,
             });
+
+        AddPrompting(builder);
     }
 
     /// <summary>

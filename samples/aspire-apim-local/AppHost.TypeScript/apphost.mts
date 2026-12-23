@@ -19,6 +19,8 @@ const apim = mode === 'project'
 await apim.withArtifacts('../apiops/artifacts');
 await apim.withBackend('catalog-backend', catalog);
 await apim.withSubscription('local-dev', key, { scope: 'all' });
+// Signs the tokens that the dashboard's Mint dev token command returns. It's for local use only.
+await apim.withNamedValue('jwt-signing-key', 'YXBpbS1sb2NhbC1zYW1wbGUtc2lnbmluZy1rZXktZm9yLWRldg==');
 await apim.waitFor(catalog);
 
 const storefront = await builder.addDotnetProject('storefront', '../Storefront/Storefront.csproj');

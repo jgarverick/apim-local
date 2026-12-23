@@ -1,4 +1,4 @@
-type ToggleClient = { toggles(): Promise<string[]>; setToggles(disabled: string[]): Promise<string[]> };
+type ToggleClient = { toggles(): Promise<string[]>; setPolicyDisabled(policy: string, disabled: boolean): Promise<string[]> };
 
 /** Applies checkbox changes in order, based on the gateway's latest toggle state. */
 export class PolicyToggleUpdates {
@@ -9,13 +9,10 @@ export class PolicyToggleUpdates {
   }
 
   update(client: ToggleClient, changes: Iterable<readonly [string, boolean]>): Promise<string[]> {
+    const requested = [...changes];
     const apply = async () => {
-      const next = new Set(await client.toggles());
-      for (const [name, checked] of changes) {
-        if (checked) next.delete(name);
-        else next.add(name);
-      }
-      return client.setToggles([...next]);
+      for (const [name, checked] of requested) await client.setPolicyDisabled(name, !checked);
+      return client.toggles();
     };
     return this.enqueue(apply);
   }

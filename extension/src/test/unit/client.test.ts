@@ -42,6 +42,26 @@ describe("GatewayClient", () => {
       await s.close();
     }
   });
+
+  it("updates one policy through the atomic toggle endpoint", async () => {
+    let received: unknown;
+    const s = await serve((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", chunk => chunks.push(Buffer.from(chunk)));
+      req.on("end", () => {
+        received = { method: req.method, url: req.url, body: JSON.parse(Buffer.concat(chunks).toString()) };
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end('{"disabled":["rate limit"]}');
+      });
+    });
+    try {
+      assert.deepStrictEqual(await new GatewayClient(s.url).setPolicyDisabled("rate limit", true), ["rate limit"]);
+      assert.deepStrictEqual(received, { method: "PUT", url: "/_local/api/toggles/rate%20limit", body: { disabled: true } });
+    } finally {
+      await s.close();
+    }
+  });
+
 });
 
 describe("errorCount", () => {
@@ -88,7 +108,59 @@ describe("probe", () => {
     }
   });
 
+  it("rejects redirects when probing any gateway", async () => {
+    let received = false;
+    const target = await serve((_req, res) => {
+      received = true;
+      res.end(JSON.stringify({ name: "apim-local" }));
+    });
+    const source = await serve((_req, res) => { res.writeHead(302, { Location: target.url }); res.end(); });
+    try {
+      assert.deepStrictEqual(await probe(source.url, "secret"), { kind: "other" });
+      assert.strictEqual(received, false);
+      assert.deepStrictEqual(await probe(source.url), { kind: "other" });
+      assert.strictEqual(received, false);
+    } finally {
+      await source.close();
+      await target.close();
+    }
+  });
+
   it("reports a free port", async () => {
     assert.deepStrictEqual(await probe(`http://127.0.0.1:${await freePort()}`), { kind: "none" });
+  });
+});
+
+describe("redirects", () => {
+  it("are refused for API requests and probes, so the key never goes to another address", async () => {
+    const received: (string | string[] | undefined)[] = [];
+    const other = await serve((req, res) => { received.push(req.headers["x-apimlocal-key"]); res.end("{}"); });
+    const s = await serve((req, res) => { res.writeHead(307, { Location: other.url + req.url }); res.end(); });
+    try {
+      assert.strictEqual((await probe(s.url, "secret")).kind, "other");
+      assert.deepStrictEqual(received, []);
+      await assert.rejects(new GatewayClient(s.url, "secret").info(), /Couldn't reach the gateway/);
+      assert.deepStrictEqual(received, []);
+    } finally {
+      await s.close();
+      await other.close();
+    }
+  });
+});
+
+describe("setPolicyDisabled", () => {
+  it("replaces the whole list on a gateway that can't change one policy", async () => {
+    let disabled = ["cors"];
+    const s = await serve((req, res) => {
+      if (req.url !== "/_local/api/toggles") { res.writeHead(404); res.end(); return; }
+      if (req.method === "GET") { res.end(JSON.stringify({ disabled })); return; }
+      let body = "";
+      req.on("data", d => { body += d; }).on("end", () => { disabled = JSON.parse(body).disabled; res.end(JSON.stringify({ disabled })); });
+    });
+    try {
+      const client = new GatewayClient(s.url);
+      assert.deepStrictEqual(await client.setPolicyDisabled("validate-jwt", true), ["cors", "validate-jwt"]);
+      assert.deepStrictEqual(await client.setPolicyDisabled("cors", false), ["validate-jwt"]);
+    } finally { await s.close(); }
   });
 });

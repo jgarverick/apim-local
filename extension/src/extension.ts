@@ -78,6 +78,7 @@ export function activate(context: vscode.ExtensionContext): ApimLocalApi {
     vscode.commands.registerCommand("apimLocal.stop", () => c.stop()),
     vscode.commands.registerCommand("apimLocal.restart", () => c.restart()),
     vscode.commands.registerCommand("apimLocal.attach", (url?: string) => c.attach(typeof url === "string" ? url : undefined)),
+    vscode.commands.registerCommand("apimLocal.attachAspire", () => c.attachAspire()),
     vscode.commands.registerCommand("apimLocal.reload", () => c.reload()),
     vscode.commands.registerCommand("apimLocal.debug", () => gatewayDebugger.debug()),
     vscode.commands.registerCommand("apimLocal.openControlSurface", async () => {

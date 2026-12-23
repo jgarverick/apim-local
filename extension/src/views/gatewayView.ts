@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { nameByContent } from "./a11y";
-import { GatewayController, modeLabel } from "../controller";
+import { GatewayController, stateLabel } from "../controller";
 import { SubscriptionInfo } from "../core/operations";
 import { localPath } from "./open";
 
@@ -65,7 +65,7 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
     const s = this.controller.current;
     switch (node.kind) {
       case "status": {
-        const item = new vscode.TreeItem(`Running · ${modeLabel(s.mode)}`);
+        const item = new vscode.TreeItem(`Running · ${stateLabel(s)}`);
         item.description = s.baseUrl;
         item.iconPath = new vscode.ThemeIcon(s.errorCount ? "error" : "pass-filled", new vscode.ThemeColor(s.errorCount ? "errorForeground" : "testing.iconPassed"));
         item.tooltip = `apim-local ${s.info?.version.split("+")[0] ?? ""} · ${s.description ?? ""}\nSelect to open the control surface.`;

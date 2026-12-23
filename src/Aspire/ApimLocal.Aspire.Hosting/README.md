@@ -61,7 +61,14 @@ override only what Aspire runs.
   and the backend call, plus request, policy, and reload metrics.
 - **Health:** unhealthy until the configuration loads, and degraded while a reload fails.
 - **URLs:** the gateway, and its control surface.
-- **Commands:** **Reload configuration** and **Reset rate limits**.
+- **Commands:** **Reload configuration**, **Reset rate limits**, **Mint dev token**, **Show effective
+  policy**, and **Toggle policy**. The Aspire CLI and its MCP tools can run them too.
+
+## Debug from VS Code
+
+With the [APIM Local extension](https://marketplace.visualstudio.com/items?itemName=jgarverick.apim-local),
+select **Attach to Aspire** while the AppHost runs, then set breakpoints in your `policy.xml` files and
+run **APIM Local: Debug Gateway**.
 
 ## Validate before you deploy
 

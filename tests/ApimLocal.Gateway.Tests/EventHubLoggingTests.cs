@@ -10,6 +10,8 @@ using Xunit;
 
 namespace ApimLocal.Tests;
 
+// Meters are process-wide, so tests that call /telemetry/signals run one at a time.
+[Collection("telemetry signals")]
 public sealed class EventHubLoggingTests : IAsyncLifetime
 {
     private GatewayHost _gateway = null!;

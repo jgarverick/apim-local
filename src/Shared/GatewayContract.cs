@@ -30,6 +30,7 @@ internal static class GatewayContract
         public const string ManagementKey = "Gateway__ManagementKey";
         public const string GeneratedPath = "Gateway__GeneratedPath";
         public const string PollIntervalSeconds = "Gateway__PollIntervalSeconds";
+        public const string ExpressionSourceMapping = "Gateway__ExpressionSourceMapping";
     }
 
     /// <summary>
@@ -67,6 +68,11 @@ internal static class GatewayContract
         public const string RateLimitsReset = "/_local/api/ratelimits/reset";
         public const string UiSession = "/_local/api/ui-session";
         public const string ControlSurface = "/_local/ui";
+        public const string Config = "/_local/api/config";
+        public const string EffectivePolicy = "/_local/api/policy";
+        public const string Toggles = "/_local/api/toggles";
+        public const string TogglePolicy = "/_local/api/toggles/{policy}";
+        public const string Token = "/_local/token";
     }
 
     /// <summary>The header that carries the management key.</summary>

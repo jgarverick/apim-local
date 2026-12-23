@@ -31,6 +31,9 @@ The repository includes `.vscode/launch.json` and `.vscode/tasks.json` for the
 1.  Send a request that runs the policy, from the control surface's **Console** or with curl. The
     debugger stops in the expression, with `context` and your locals available.
 
+To debug a gateway that Aspire runs, see
+[Attach and debug from VS Code](aspire.md#attach-and-debug-from-vs-code).
+
 In Visual Studio or Rider, open `ApimLocal.sln`, start the gateway with the debugger, and follow
 the same steps. You can also put `System.Diagnostics.Debugger.Break();` in an `@{...}` block.
 
