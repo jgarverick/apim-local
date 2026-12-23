@@ -74,6 +74,35 @@ describe("EventStream", () => {
     }
   });
 
+  it("rejects a key-bearing stream redirect without forwarding the key", async () => {
+    const received: (string | string[] | undefined)[] = [];
+    const target = await serve((req, res) => {
+      received.push(req.headers["x-apimlocal-key"]);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.end();
+    });
+    let redirects = 0;
+    const source = await serve((_req, res) => {
+      redirects++;
+      res.writeHead(307, { Location: target.url + "/events" });
+      res.end();
+    });
+    const events: ServerSentEvent[] = [];
+    const stream = new EventStream(source.url + "/events", { "X-ApimLocal-Key": "secret" }, { onEvent: e => events.push(e) }, fast);
+    stream.start();
+    try {
+      await waitFor(() => redirects > 0);
+      await new Promise(resolve => setTimeout(resolve, 120));
+      assert.strictEqual(received.length, 0);
+      assert.deepStrictEqual(events, []);
+      assert.ok(redirects > 1, "the failed connection should retry");
+    } finally {
+      stream.close();
+      await source.close();
+      await target.close();
+    }
+  });
+
   it("reconnects after the stream drops, and reports the connection state", async () => {
     let connections = 0;
     const s = await serve((_req, res) => {

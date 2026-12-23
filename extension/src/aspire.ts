@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { ASPIRE_FILE_GLOB, AspireGateway, readAspireFile } from "./core/aspire";
+import { ASPIRE_FILE_GLOB, AspireGateway, readAspireFile, sameGateway } from "./core/aspire";
 import { probe } from "./core/detect";
 
 /**
@@ -17,64 +17,72 @@ export class AspireGateways implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
   private readonly subscriptions: vscode.Disposable[] = [this.changed];
+  private readonly revisions = new Map<string, number>();
+  private readonly initialDiscovery: Promise<void>;
+  private pendingRefresh?: Promise<void>;
   private generation = 0;
   private disposed = false;
-  private readonly searched: Promise<void>;
-  private latest: Promise<void> = Promise.resolve();
 
   constructor() {
     const watcher = vscode.workspace.createFileSystemWatcher(ASPIRE_FILE_GLOB);
     const update = (uri: vscode.Uri) => {
+      this.revisions.set(uri.fsPath, (this.revisions.get(uri.fsPath) ?? 0) + 1);
       this.files.set(uri.fsPath, readAspireFile(uri.fsPath));
       void this.refresh();
     };
     this.subscriptions.push(watcher, watcher.onDidCreate(update), watcher.onDidChange(update), watcher.onDidDelete(uri => {
+      this.revisions.set(uri.fsPath, (this.revisions.get(uri.fsPath) ?? 0) + 1);
       this.files.delete(uri.fsPath);
       void this.refresh();
     }));
     // Search with no exclusions: null also turns off files.exclude, where some people hide .apim-local.
-    this.searched = Promise.resolve(vscode.workspace.findFiles(ASPIRE_FILE_GLOB, null)).then(uris => {
-      for (const uri of uris) this.files.set(uri.fsPath, readAspireFile(uri.fsPath));
-      if (uris.length) void this.refresh();
-    }).catch(() => undefined);
+    this.initialDiscovery = (async () => {
+      try {
+        const uris = await vscode.workspace.findFiles(ASPIRE_FILE_GLOB, null);
+        if (this.disposed) return;
+        for (const uri of uris) {
+          if (!this.revisions.has(uri.fsPath)) this.files.set(uri.fsPath, readAspireFile(uri.fsPath));
+        }
+        await this.refresh();
+      } catch {
+        // Discovery can fail when the workspace is closing.
+      }
+    })();
   }
 
-  /**
-   * Finishes the first search, and checks again that each gateway answers. Call this before choosing a gateway: `current`
-   * is empty until the search ends, and a gateway whose AppHost crashed stays in its file.
-   */
-  async update(): Promise<void> {
-    await this.searched;
-    if (!this.files.size) return;
-    void this.refresh();
-    // A change to a file while this waits starts a newer check, so wait for that one too.
-    let waited: Promise<void>;
-    do await (waited = this.latest); while (waited !== this.latest);
+  /** Waits until the initial workspace search has completed. */
+  async ready(): Promise<void> {
+    await this.initialDiscovery;
   }
 
   /** Keeps the gateways that answer, because an AppHost that crashed leaves its file behind. */
-  private refresh(): Promise<void> {
-    return this.latest = this.check();
-  }
-
-  private async check(): Promise<void> {
+  refresh(): Promise<void> {
     const generation = ++this.generation;
     this.listed = [...this.files.values()].flat();
-    const answers = await Promise.all(this.listed.map(async g => {
-      const found = await probe(g.url, g.managementKey);
-      return found.kind === "gateway" ? g : undefined;
-    }));
-    if (this.disposed || generation !== this.generation) return;
-    this.current = answers.filter(g => g !== undefined);
-    void vscode.commands.executeCommand("setContext", "apimLocal.aspireAvailable", this.current.length > 0);
-    this.changed.fire();
+    const listed = this.listed;
+    const pending = (async () => {
+      const answers = await Promise.all(listed.map(async g => {
+        const found = await probe(g.url, g.managementKey);
+        return found.kind === "gateway" ? g : undefined;
+      }));
+      if (this.disposed) return;
+      if (generation !== this.generation) return this.pendingRefresh;
+      this.current = answers.filter(g => g !== undefined);
+      void vscode.commands.executeCommand("setContext", "apimLocal.aspireAvailable", this.current.length > 0);
+      this.changed.fire();
+    })();
+    this.pendingRefresh = pending;
+    return pending;
   }
 
   /** The gateway to attach to: the only one, or the one you pick. */
-  async pick(gateways = this.current): Promise<AspireGateway | undefined> {
-    if (gateways.length <= 1) return gateways[0];
+  async pick(gateways?: AspireGateway[]): Promise<AspireGateway | undefined> {
+    await this.ready();
+    await this.refresh();
+    const available = gateways ? this.current.filter(g => gateways.some(candidate => sameGateway(g, candidate))) : this.current;
+    if (available.length <= 1) return available[0];
     const pick = await vscode.window.showQuickPick(
-      gateways.map(gateway => ({ label: gateway.name, description: gateway.url, detail: gateway.artifactsPath, gateway })),
+      available.map(gateway => ({ label: gateway.name, description: gateway.url, detail: gateway.artifactsPath, gateway })),
       { title: "Attach to Aspire", placeHolder: "Choose a gateway" });
     return pick?.gateway;
   }

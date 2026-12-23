@@ -400,6 +400,7 @@ const S = {
   view: "overview",
   stage: {},               // stage tab per record id
 };
+let policyToggleQueue = Promise.resolve();
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -999,10 +1000,20 @@ async function renderControls() {
       </div>
     </div>`;
   $$("#toggles input").forEach(i => i.addEventListener("change", async () => {
-    const disabled = $$("#toggles input").filter(x => !x.checked && !x.disabled).map(x => x.dataset.p);
-    const r = await api("/_local/api/toggles", { method: "PUT", body: JSON.stringify({ disabled }) });
-    S.toggles = r.disabled;
-    toast(i.checked ? `${i.dataset.p} is on.` : `${i.dataset.p} is off for every request.`, i.checked ? "ok" : "");
+    const policy = i.dataset.p;
+    const checked = i.checked;
+    const update = policyToggleQueue.then(async () => {
+      await api(`/_local/api/toggles/${encodeURIComponent(policy)}`, {
+        method: "PUT", body: JSON.stringify({ disabled: !checked }),
+      });
+      S.toggles = (await api("/_local/api/toggles")).disabled;
+      $$("#toggles input").forEach(box => {
+        if (!box.disabled) box.checked = !S.toggles.includes(box.dataset.p);
+      });
+      toast(checked ? `${policy} is on.` : `${policy} is off for every request.`, checked ? "ok" : "");
+    });
+    policyToggleQueue = update.catch(err => toast(`Couldn't change ${policy}: ${err.message || err}`));
+    await policyToggleQueue;
   }));
   $("#rlRefresh").onclick = renderControls;
   $("#rlReset").onclick = async () => { await api("/_local/api/ratelimits/reset", { method: "POST" }); toast("Rate-limit counters reset.", "ok"); renderControls(); };

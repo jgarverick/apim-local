@@ -71,6 +71,7 @@ internal static class GatewayContract
         public const string Config = "/_local/api/config";
         public const string EffectivePolicy = "/_local/api/policy";
         public const string Toggles = "/_local/api/toggles";
+        public const string TogglePolicy = "/_local/api/toggles/{policy}";
         public const string Token = "/_local/token";
     }
 

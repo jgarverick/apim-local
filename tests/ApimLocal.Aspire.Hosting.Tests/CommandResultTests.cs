@@ -55,6 +55,19 @@ public sealed class CommandResultTests
         => Assert.False(ApimLocalCommands.ToggleResult(Response("""{"disabled":[]}"""), "validate-jwt", "on", ["validate-jwt"]).Success);
 
     [Fact]
+    public void Toggle_result_includes_policies_disabled_in_settings_without_duplicates()
+    {
+        var result = ApimLocalCommands.ToggleResult(
+            Response("""{"disabled":["runtime-policy","shared-policy"]}"""),
+            "runtime-policy",
+            "off",
+            ["settings-policy", "SHARED-POLICY"]);
+
+        Assert.True(result.Success);
+        Assert.Equal("runtime-policy is off. Turned off now: runtime-policy, shared-policy, settings-policy.", result.Message);
+    }
+
+    [Fact]
     public void Toggling_lists_the_policies_the_settings_file_turns_off_too()
     {
         var result = ApimLocalCommands.ToggleResult(Response("""{"disabled":["cors"]}"""), "rate-limit", "on", ["validate-jwt", "cors"]);
