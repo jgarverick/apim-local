@@ -170,6 +170,9 @@ internal static class DiscoveryFile
     /// <summary>Increase this only for changes that break readers, such as a removed or renamed field.</summary>
     internal const int Version = 1;
 
+    /// <summary>Covers the file, its lock, and the temporary file it's written to.</summary>
+    private const string IgnoreRule = "aspire.*";
+
     private static readonly Lock Gate = new();
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -238,9 +241,11 @@ internal static class DiscoveryFile
     private static void Write(string file, List<DiscoveryEntry> entries)
     {
         var folder = Path.GetDirectoryName(file)!;
-        // The file holds a management key, so keep the folder out of git even where the repository doesn't ignore it.
+        // The file holds a management key, so keep it out of git even where the repository doesn't ignore the folder.
         var ignore = Path.Combine(folder, ".gitignore");
         if (!File.Exists(ignore)) File.WriteAllText(ignore, "*\n");
+        else if (File.ReadAllText(ignore) is var rules && !rules.Split('\n').Any(rule => rule.Trim() is "*" or IgnoreRule))
+            File.AppendAllText(ignore, $"{(rules.Length == 0 || rules.EndsWith('\n') ? "" : "\n")}{IgnoreRule}\n");
 
         // Written whole and then moved into place, so a reader never sees half a file. Only you can read it.
         var temporary = $"{file}.{Environment.ProcessId}.tmp";

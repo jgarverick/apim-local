@@ -1,6 +1,7 @@
 import * as assert from "assert";
 import { GatewayClient, GatewayHttpError, errorCount } from "../../core/client";
 import { probe } from "../../core/detect";
+import { EventStream } from "../../core/events";
 import { freePort, serve } from "./server";
 
 describe("GatewayClient", () => {
@@ -90,5 +91,25 @@ describe("probe", () => {
 
   it("reports a free port", async () => {
     assert.deepStrictEqual(await probe(`http://127.0.0.1:${await freePort()}`), { kind: "none" });
+  });
+});
+
+describe("redirects", () => {
+  it("are refused, so the key never goes to another address", async () => {
+    const received: (string | string[] | undefined)[] = [];
+    const other = await serve((req, res) => { received.push(req.headers["x-apimlocal-key"]); res.end("{}"); });
+    const s = await serve((req, res) => { res.writeHead(307, { Location: other.url + req.url }); res.end(); });
+    const stream = new EventStream(s.url + "/_local/api/events", { "X-ApimLocal-Key": "secret" }, { onEvent: () => undefined });
+    try {
+      assert.strictEqual((await probe(s.url, "secret")).kind, "other");
+      await assert.rejects(new GatewayClient(s.url, "secret").info(), /Couldn't reach the gateway/);
+      stream.start();
+      await new Promise(r => setTimeout(r, 200));
+      assert.deepStrictEqual(received, []);
+    } finally {
+      stream.close();
+      await s.close();
+      await other.close();
+    }
   });
 });

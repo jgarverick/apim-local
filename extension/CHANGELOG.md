@@ -5,6 +5,7 @@
 - Attach to a gateway that an Aspire AppHost started, with **APIM Local: Attach to Aspire**. The extension
   finds the gateway and its key through `.apim-local/aspire.json`, and disconnects when Aspire stops it.
 - Debug policy expressions in a gateway that Aspire runs, as a process or in a container.
+- Refuse redirects from a gateway, so its management key goes only to the address you attached to.
 
 ## 1.0.0
 

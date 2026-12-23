@@ -102,6 +102,8 @@ export class GatewayClient {
         method,
         headers: { ...this.headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
+        // The key goes only to the address it was given for, so a redirect is an error.
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {

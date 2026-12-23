@@ -4,16 +4,18 @@ import { AspireGateways } from "./aspire";
 import { AspireGateway, gatewaysOn, sameGateway } from "./core/aspire";
 import { GatewayClient, GatewayConfig, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
 import { RequestSummary } from "./core/requests";
-import { findArtifactsFolder, resolvePath } from "./core/settings";
 import { probe } from "./core/detect";
 import { EventStream } from "./core/events";
 import { GatewayNotFoundError } from "./core/commands";
-import { Mode, RawSettings, ResolvedSettings, SettingsError, resolveSettings } from "./core/settings";
+import { Mode, RawSettings, ResolvedSettings, SettingsError, findArtifactsFolder, resolvePath, resolveSettings } from "./core/settings";
 import { checkApiVersion } from "./core/version";
 import { AttachRunner } from "./runners/attach";
 import { DockerRunner } from "./runners/docker";
 import { LocalRunner } from "./runners/local";
 import { Connection, ExitInfo, Runner, StartError } from "./runners/runner";
+
+/** How often to check on an Aspire gateway whose event stream is down. */
+const ASPIRE_CHECK_MS = 1000;
 
 export type Status = "stopped" | "starting" | "running" | "stopping" | "error";
 
@@ -81,13 +83,30 @@ export class GatewayController implements vscode.Disposable {
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     this.state = { status: "stopped", mode: this.readSettings()?.mode ?? "local", errorCount: 0, live: false };
     // Aspire owns the gateway's lifetime, so disconnect when Aspire stops or replaces it.
-    this.aspireGateways.onDidChange(() => {
-      const attached = this.aspire;
-      if (attached && this.state.status === "running" && !this.aspireGateways.listed.some(g => sameGateway(g, attached))) {
-        this.log(`Aspire stopped ${attached.name}.`);
-        void this.stop();
-      }
-    });
+    this.aspireGateways.onDidChange(() => this.disconnectIfAspireRemoved());
+  }
+
+  private disconnectIfAspireRemoved(): void {
+    const attached = this.aspire;
+    if (!attached || this.state.status !== "running" || this.aspireGateways.listed.some(g => sameGateway(g, attached))) return;
+    this.log(`Aspire stopped ${attached.name}.`);
+    void this.stop();
+  }
+
+  /** An AppHost that crashes leaves its file behind, so while the event stream is down, check that the gateway is still there. */
+  private async disconnectWhenAspireGatewayDies(attached: AspireGateway): Promise<void> {
+    const runner = this.runner;
+    const connected = () => this.runner === runner && this.state.status === "running";
+    while (connected()) {
+      await new Promise(r => setTimeout(r, ASPIRE_CHECK_MS));
+      if (!connected()) return;
+      if (this.state.live || (await probe(attached.url, attached.managementKey)).kind !== "none") continue;
+      if (!connected()) return;
+      this.log(`${attached.name} stopped without Aspire removing it.`);
+      await this.stop();
+      await this.aspireGateways.update();
+      return;
+    }
   }
 
   get current(): GatewayState {
@@ -248,7 +267,11 @@ export class GatewayController implements vscode.Disposable {
   /** Connects to a gateway an Aspire AppHost started, with the URL and key the AppHost wrote. */
   async attachAspire(gateway?: AspireGateway): Promise<void> {
     if (this.busy) return;
-    gateway ??= await this.aspireGateways.pick();
+    if (!gateway) {
+      await this.aspireGateways.update();
+      gateway = await this.aspireGateways.pick();
+      if (this.busy) return;
+    }
     if (!gateway) {
       if (!this.aspireGateways.current.length) {
         void vscode.window.showInformationMessage(
@@ -259,6 +282,9 @@ export class GatewayController implements vscode.Disposable {
     if (this.state.status === "running") await this.stop();
     this.settings = undefined;
     await this.run(new AttachRunner(gateway.url, gateway.managementKey, gateway), false, gateway);
+    // Aspire may have removed the gateway while this was connecting.
+    this.disconnectIfAspireRemoved();
+    void this.disconnectWhenAspireGatewayDies(gateway);
   }
 
   /** The Aspire gateways on the artifacts that this extension would start a gateway with. */

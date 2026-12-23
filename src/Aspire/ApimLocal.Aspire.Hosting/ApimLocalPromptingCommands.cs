@@ -165,7 +165,7 @@ internal static partial class ApimLocalCommands
         if (state == On && disabledInSettings.Contains(policy, StringComparer.OrdinalIgnoreCase))
             return CommandResults.Failure($"{policy} is still off, because the local settings file turns it off.");
 
-        var off = response.Body is { } body ? Strings(body, "disabled") : [];
+        var off = (response.Body is { } body ? Strings(body, "disabled") : []).Union(disabledInSettings, StringComparer.OrdinalIgnoreCase).ToList();
         return CommandResults.Success($"{policy} is {state}. {(off.Count > 0 ? $"Turned off now: {string.Join(", ", off)}." : "No policies are turned off.")}");
     }
 

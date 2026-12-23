@@ -230,6 +230,17 @@ suite("APIM Local", function () {
       assert.ok(isRunning(gateway.pid!));
     });
 
+    test("disconnects when the gateway dies and its AppHost can't remove it", async () => {
+      file = writeAspireFile(root(), entry());
+      await waitFor(() => api.controller.aspireGateways.current.length === 1, "the gateway to be found");
+      await vscode.commands.executeCommand("apimLocal.attachAspire");
+      await waitForStatus("running");
+      gateway.kill();
+      await waitForStatus("stopped", 20000);
+      await waitFor(() => api.controller.aspireGateways.current.length === 0, "the gateway to be forgotten");
+      assert.strictEqual(api.controller.aspireGateways.listed.length, 1, "the file still lists it");
+    });
+
     test("doesn't offer a gateway that a crashed AppHost left in the file", async () => {
       file = writeAspireFile(root(), { ...entry(), url: "http://127.0.0.1:9" });
       await waitFor(() => api.controller.aspireGateways.listed.length === 1, "the file to be read");

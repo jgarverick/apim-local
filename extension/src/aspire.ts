@@ -19,6 +19,8 @@ export class AspireGateways implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [this.changed];
   private generation = 0;
   private disposed = false;
+  private readonly searched: Promise<void>;
+  private latest: Promise<void> = Promise.resolve();
 
   constructor() {
     const watcher = vscode.workspace.createFileSystemWatcher(ASPIRE_FILE_GLOB);
@@ -31,14 +33,31 @@ export class AspireGateways implements vscode.Disposable {
       void this.refresh();
     }));
     // Search with no exclusions: null also turns off files.exclude, where some people hide .apim-local.
-    void vscode.workspace.findFiles(ASPIRE_FILE_GLOB, null).then(uris => {
+    this.searched = Promise.resolve(vscode.workspace.findFiles(ASPIRE_FILE_GLOB, null)).then(uris => {
       for (const uri of uris) this.files.set(uri.fsPath, readAspireFile(uri.fsPath));
       if (uris.length) void this.refresh();
-    });
+    }).catch(() => undefined);
+  }
+
+  /**
+   * Finishes the first search, and checks again that each gateway answers. Call this before choosing a gateway: `current`
+   * is empty until the search ends, and a gateway whose AppHost crashed stays in its file.
+   */
+  async update(): Promise<void> {
+    await this.searched;
+    if (!this.files.size) return;
+    void this.refresh();
+    // A change to a file while this waits starts a newer check, so wait for that one too.
+    let waited: Promise<void>;
+    do await (waited = this.latest); while (waited !== this.latest);
   }
 
   /** Keeps the gateways that answer, because an AppHost that crashed leaves its file behind. */
-  private async refresh(): Promise<void> {
+  private refresh(): Promise<void> {
+    return this.latest = this.check();
+  }
+
+  private async check(): Promise<void> {
     const generation = ++this.generation;
     this.listed = [...this.files.values()].flat();
     const answers = await Promise.all(this.listed.map(async g => {

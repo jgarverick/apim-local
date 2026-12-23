@@ -96,6 +96,20 @@ public sealed class DiscoveryFileTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, System.IO.File.GetUnixFileMode(File));
     }
 
+    [Theory]
+    [InlineData("generated/", "generated/\naspire.*\n")]
+    [InlineData("generated/\n", "generated/\naspire.*\n")]
+    [InlineData("*\n", "*\n")]
+    public void Adds_to_a_gitignore_that_doesnt_cover_the_key(string rules, string expected)
+    {
+        var ignore = Path.Combine(_root, ".apim-local", ".gitignore");
+        Directory.CreateDirectory(Path.GetDirectoryName(ignore)!);
+        System.IO.File.WriteAllText(ignore, rules);
+        DiscoveryFile.Upsert(File, Entry("dev"));
+        DiscoveryFile.Upsert(File, Entry("test"));
+        Assert.Equal(expected, System.IO.File.ReadAllText(ignore));
+    }
+
     [Fact]
     public void A_damaged_file_reads_as_empty_and_is_replaced()
     {
