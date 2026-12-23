@@ -275,7 +275,8 @@ suite("APIM Local debugging", function () {
     }
 
     test("a breakpoint stops in a gateway that Aspire runs as a process", async () => {
-      const gateway = spawn("dotnet", [process.env.APIM_LOCAL_GATEWAY!, "--port", "0"],
+      // The sample's backend is the gateway's own echo endpoint on port 8080.
+      const gateway = spawn("dotnet", [process.env.APIM_LOCAL_GATEWAY!, "--port", "8080"],
         { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...environment() } });
       cleanup = () => gateway.kill();
       let output = "";
