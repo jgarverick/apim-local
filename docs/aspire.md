@@ -75,7 +75,8 @@ Aspire runs. For the variables, see
 [Settings from environment variables](configuration.md#settings-from-environment-variables).
 
 Secret parameters reach the gateway only through its environment. The AppHost never writes them to a
-file.
+file. The one key it does write is the management key it generates, so that
+[VS Code can attach](#attach-and-debug-from-vs-code).
 
 ## In the dashboard
 
@@ -89,14 +90,52 @@ The gateway appears as one resource:
   the same trace as the services on either side. For the details, see [Telemetry](telemetry.md).
 - **Metrics and logs:** request, policy, and reload metrics, `emit-metric` counters, and the gateway's
   logs, including `log-to-eventhub` records.
-- **Commands:** **Reload configuration**, which reports the first load error with its file and line,
-  and **Reset rate limits**. They're available while the gateway is healthy or degraded.
+- **Commands:** the commands in the following table. They're available while the gateway is healthy or
+  degraded.
+
+| Command | Asks for | Returns |
+| --- | --- | --- |
+| **Reload configuration** | Nothing | Success, or the first load error with its file and line |
+| **Reset rate limits** | Nothing | The number of counters reset |
+| **Mint dev token** | A subject and roles | A JWT that expires in an hour. The gateway needs a base64 `jwt-signing-key` named value, from `apim-local.yaml` or `WithNamedValue`. |
+| **Show effective policy** | An operation, and optionally a product | The operation's policy, with every scope and fragment merged |
+| **Toggle policy** | A policy statement, and on or off | The statements that are off. The change lasts until the gateway restarts. |
 
 The AppHost generates a management key for each run, passes it to the gateway, and sends it with the
 commands. The dashboard shows it in the resource's environment, and the **Control surface** link uses it.
 
 Because the commands are ordinary Aspire resource commands, the Aspire CLI and its MCP tools can run
-them too, for example `aspire resource apim apim-local-reload`.
+them too. Pass a command's input as options:
+
+```bash
+aspire resource apim apim-local-reload
+aspire resource apim apim-local-mint-token --subject casey --roles reader,writer
+aspire resource apim apim-local-effective-policy --operation catalog/get-item
+aspire resource apim apim-local-toggle-policy --policy rate-limit-by-key --state off
+```
+
+## Attach and debug from VS Code
+
+The [APIM Local extension](vscode-extension.md) finds the gateway that Aspire started, with no
+settings:
+
+1.  In VS Code, open the folder that contains both the AppHost and the artifacts.
+1.  Start the AppHost. The extension's status bar item changes to **Attach to Aspire**.
+1.  Select the item, and then select **Attach to Aspire**. Every view, CodeLens, and command works as it
+    does for a gateway that the extension starts.
+1.  To debug, run **APIM Local: Debug Gateway**, and set breakpoints in your `policy.xml` files. This works
+    for the container, the tool, and a project.
+
+Aspire owns the gateway, so **Stop Gateway** in VS Code only disconnects. When the AppHost stops or
+restarts the gateway, the extension disconnects and offers the new one.
+
+The extension finds the gateway through `.apim-local/aspire.json`, which the package writes next to the
+artifacts folder while the gateway runs and deletes when it stops. The file holds the gateway's URL,
+its management key, and its process or container ID. Only your user can read it on macOS and Linux, and
+the package adds a `.gitignore` to the folder so the key stays out of git.
+
+In container mode, the generated `.g.cs` files stay in the container, so **Open Generated Code** isn't
+available. Debugging a container needs Docker; with Podman, use `AddApimLocalTool` to debug.
 
 ## Validate before you deploy
 

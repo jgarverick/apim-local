@@ -7,6 +7,7 @@ import { GatewayClient } from "../../core/client";
 import { containerName } from "../../core/commands";
 import { parseReadyLine } from "../../core/ready";
 import type { ApimLocalApi } from "../../extension";
+import { writeAspireFile } from "../aspireFile";
 import type { GatewayState, Status } from "../../controller";
 import { isRunning } from "../../runners/process";
 
@@ -153,6 +154,74 @@ suite("APIM Local", function () {
       await vscode.commands.executeCommand("apimLocal.stop");
       const file = path.join(folder(), "docker-compose.test.yml");
       assert.strictEqual(docker("compose", "--file", file, "ps", "--all", "--quiet"), "");
+    });
+  });
+
+  suite("Aspire", () => {
+    const key = "aspire-test-key";
+    let gateway: ChildProcess;
+    let url: string;
+    let file: string;
+    const root = () => vscode.workspace.workspaceFolders![0].uri.fsPath;
+    const artifacts = () => path.resolve(root(), "../../../config");
+    const entry = () => ({ name: "apim", url, managementKey: key, mode: "tool" as const, processId: gateway.pid, artifactsPath: artifacts() });
+
+    async function waitFor(done: () => boolean, what: string): Promise<void> {
+      for (const deadline = Date.now() + 20000; !done(); await new Promise(r => setTimeout(r, 50))) {
+        if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}.`);
+      }
+    }
+
+    suiteSetup(async () => {
+      gateway = spawn("dotnet", [process.env.APIM_LOCAL_GATEWAY!, "--port", "0", "--artifacts", artifacts()],
+        { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, Gateway__ManagementKey: key } });
+      url = await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("The gateway didn't start.")), 60000);
+        let buffer = "";
+        gateway.stdout!.on("data", d => {
+          buffer += d;
+          const info = buffer.split("\n").map(parseReadyLine).find(Boolean);
+          if (info) { clearTimeout(timer); resolve(info.url); }
+        });
+      });
+    });
+
+    suiteTeardown(() => {
+      gateway?.kill();
+      if (file) fs.rmSync(file, { force: true });
+    });
+
+    test("finds the gateway and attaches with the key from the file", async () => {
+      assert.strictEqual(api.controller.aspireGateways.current.length, 0);
+      file = writeAspireFile(root(), entry());
+      await waitFor(() => api.controller.aspireGateways.current.length === 1, "the gateway to be found");
+
+      await vscode.commands.executeCommand("apimLocal.attachAspire");
+      const s = await waitForStatus("running");
+      assert.strictEqual(s.aspire, "apim");
+      assert.strictEqual(s.baseUrl, url);
+      assert.strictEqual(s.info?.processId, gateway.pid);
+      assert.ok((api.controller.config?.apis ?? []).length > 0, "the views have the gateway's configuration");
+    });
+
+    test("restart attaches again", async () => {
+      await vscode.commands.executeCommand("apimLocal.restart");
+      assert.strictEqual((await waitForStatus("running")).aspire, "apim");
+    });
+
+    test("disconnects when Aspire removes the gateway, and leaves the process to Aspire", async () => {
+      fs.rmSync(file);
+      const s = await waitForStatus("stopped", 20000);
+      assert.strictEqual(s.aspire, undefined);
+      await waitFor(() => api.controller.aspireGateways.current.length === 0, "the gateway to be forgotten");
+      assert.ok(isRunning(gateway.pid!));
+    });
+
+    test("doesn't offer a gateway that a crashed AppHost left in the file", async () => {
+      file = writeAspireFile(root(), { ...entry(), url: "http://127.0.0.1:9" });
+      await waitFor(() => api.controller.aspireGateways.listed.length === 1, "the file to be read");
+      await new Promise(r => setTimeout(r, 500));
+      assert.strictEqual(api.controller.aspireGateways.current.length, 0);
     });
   });
 

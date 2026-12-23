@@ -32,12 +32,9 @@ export function localPath(controller: GatewayController, file: string): string {
   if (generated !== file) return generated;
   const artifacts = mapPrefix(file, info?.paths?.artifacts, controller.artifactsRoot);
   if (artifacts !== file) return artifacts;
-  const settings = controller.resolvedSettings;
+  const settings = controller.containerSettings;
   if (info?.paths) {
-    const mapped = mapDockerSettingsPath(file, info?.inContainer === true && settings?.mode === "docker", info.paths, {
-      localSettings: settings?.localSettingsPath,
-      overrides: settings?.overridesPath,
-    });
+    const mapped = mapDockerSettingsPath(file, info?.inContainer === true && settings !== undefined, info.paths, settings ?? {});
     if (mapped !== file) return mapped;
   }
   return controller.artifactsRoot ? resolveArtifactPath(file, controller.artifactsRoot) : file;

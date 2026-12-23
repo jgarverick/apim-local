@@ -1,3 +1,4 @@
+import { AspireGateway } from "../core/aspire";
 import { GatewayClient } from "../core/client";
 import { Connection, Runner } from "./runner";
 
@@ -5,7 +6,8 @@ import { Connection, Runner } from "./runner";
 export class AttachRunner implements Runner {
   readonly mode = "attach" as const;
 
-  constructor(private readonly url: string, private readonly key?: string) {}
+  /** `aspire` is the gateway's entry when an Aspire AppHost started it, which says what container it's in. */
+  constructor(private readonly url: string, private readonly key?: string, private readonly aspire?: AspireGateway) {}
 
   async start(): Promise<Connection> {
     const client = new GatewayClient(this.url, this.key, 5000);
@@ -14,7 +16,8 @@ export class AttachRunner implements Runner {
       baseUrl: client.baseUrl,
       key: this.key,
       pid: info.processId,
-      description: info.inContainer ? `a container at ${client.baseUrl}` : `process ${info.processId} at ${client.baseUrl}`,
+      containerId: this.aspire?.containerId,
+      description: this.aspire ? `${this.aspire.name} in Aspire` : info.inContainer ? `a container at ${client.baseUrl}` : `process ${info.processId} at ${client.baseUrl}`,
     };
   }
 

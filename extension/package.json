@@ -36,7 +36,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "workspaceContains:**/apis/*/apiInformation.json",
-    "workspaceContains:**/apim-local.yaml"
+    "workspaceContains:**/apim-local.yaml",
+    "workspaceContains:**/.apim-local/aspire.json"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -76,6 +77,12 @@
       {
         "command": "apimLocal.attach",
         "title": "Attach to a Running Gateway",
+        "category": "APIM Local",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "apimLocal.attachAspire",
+        "title": "Attach to Aspire",
         "category": "APIM Local",
         "icon": "$(plug)"
       },
@@ -582,6 +589,11 @@
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "apimLocal.gateway",
+        "when": "!apimLocal.running && apimLocal.aspireAvailable",
+        "contents": "Aspire is running a gateway on this workspace's artifacts.\n[Attach to Aspire](command:apimLocal.attachAspire)"
+      },
       {
         "view": "apimLocal.gateway",
         "when": "!apimLocal.running && isWorkspaceTrusted",

@@ -1,11 +1,14 @@
 import * as assert from "assert";
+import { execFileSync, spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { SESSION_NAME } from "../../core/debugConfig";
 import { samePath } from "../../core/sources";
+import { parseReadyLine } from "../../core/ready";
 import type { ApimLocalApi } from "../../extension";
+import { writeAspireFile } from "../aspireFile";
 
 /**
  * M3: debugging policy expressions with the C# extension's debugger, against a copy of the sample
@@ -226,6 +229,76 @@ suite("APIM Local debugging", function () {
     test("stopping the container ends the debug session", async () => {
       await api.controller.stop();
       await waitFor(() => !api.debugger.activeSession, "the session to end", 30000);
+    });
+  });
+
+  suite("under Aspire", () => {
+    const image = process.env.APIM_LOCAL_DOCKER_IMAGE;
+    const key = "aspire-debug-key";
+    const environment = () => ({
+      Gateway__ManagementKey: key, Gateway__ExpressionSourceMapping: "policy",
+      Gateway__ConfigPath: path.join(root, "artifacts"), Gateway__LocalSettingsPath: path.join(root, "apim-local.yaml"),
+    });
+    const workspace = () => vscode.workspace.workspaceFolders![0].uri.fsPath;
+    let file: string | undefined;
+    let cleanup: (() => void) | undefined;
+
+    suiteSetup(async () => {
+      await config().update("mode", saved.mode, vscode.ConfigurationTarget.Workspace);
+    });
+
+    teardown(async () => {
+      if (file) fs.rmSync(file, { force: true });
+      await api.controller.stop();
+      cleanup?.();
+      file = cleanup = undefined;
+    });
+
+    /** Debug Gateway attaches to the gateway in the file, instead of starting one, and stops at a breakpoint. */
+    async function debugAndStop(url: string, orderId: string): Promise<void> {
+      await waitFor(() => api.controller.aspireGateways.current.some(g => g.url === url), "the Aspire gateway");
+      assert.strictEqual(await vscode.commands.executeCommand("apimLocal.debug"), "attached");
+      assert.strictEqual(api.controller.current.aspire, "apim");
+      assert.strictEqual(api.controller.current.baseUrl, url);
+      await waitFor(() => api.debugger.activeSession, "the debug session");
+
+      const line = lineOf(operationPolicy(), 'set-variable name="orderId"');
+      vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
+      await breakAt(operationPolicy(), line);
+      const response = send(orderId);
+      const stop = await stopped("context.Request.Method");
+      assert.ok(samePath(stop.file, operationPolicy()), stop.file);
+      assert.strictEqual(stop.line, line + 1);
+      assert.strictEqual(stop.value, '"GET"');
+      await resume(stop.threadId);
+      assert.strictEqual((await response).status, 200);
+    }
+
+    test("a breakpoint stops in a gateway that Aspire runs as a process", async () => {
+      const gateway = spawn("dotnet", [process.env.APIM_LOCAL_GATEWAY!, "--port", "0"],
+        { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...environment() } });
+      cleanup = () => gateway.kill();
+      let output = "";
+      gateway.stdout.on("data", d => { output += d; });
+      const { url } = await waitFor(() => output.split("\n").map(parseReadyLine).find(Boolean), "the gateway to start");
+      file = writeAspireFile(workspace(), { name: "apim", url, managementKey: key, mode: "tool", processId: gateway.pid, artifactsPath: path.join(root, "artifacts") });
+      await debugAndStop(url, "21");
+    });
+
+    test("a breakpoint stops in a gateway that Aspire runs in a container", async function () {
+      if (!image) this.skip();
+      // The same mounts and variables as AddApimLocal, which CI's macOS and Windows runners have no Docker for.
+      const env = environment();
+      const containerId = execFileSync("docker", ["run", "--detach", "--rm", "--publish", "127.0.0.1::8080",
+        "--mount", `type=bind,source=${root},target=${root}`, ...Object.entries(env).flatMap(([k, v]) => ["--env", `${k}=${v}`]), image!], { encoding: "utf8" }).trim();
+      cleanup = () => { execFileSync("docker", ["rm", "--force", containerId]); };
+      const url = `http://${execFileSync("docker", ["port", containerId, "8080/tcp"], { encoding: "utf8" }).trim().split(/\s+/)[0]}`;
+      const up = async () => { try { return (await fetch(`${url}/_local/health`)).ok; } catch { return false; } };
+      for (const deadline = Date.now() + 60000; !(await up()); await new Promise(r => setTimeout(r, 250))) {
+        assert.ok(Date.now() < deadline, "The container's gateway didn't start.");
+      }
+      file = writeAspireFile(workspace(), { name: "apim", url, managementKey: key, mode: "container", containerId, artifactsPath: path.join(root, "artifacts") });
+      await debugAndStop(url, "22");
     });
   });
 });

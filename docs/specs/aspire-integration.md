@@ -235,6 +235,8 @@ The gateway appears as one resource, with its type shown as **API Management (ap
 
 All five send the management key the AppHost generated. Commands are enabled only while the resource is healthy.
 
+> **Changed in A3:** the commands declare their input with `CommandOptions.Arguments`, which is stable in Aspire 13.6, instead of calling the interaction service. The dashboard shows the same dialog, and the CLI and MCP tools can pass the input as options.
+
 The last three prompt for input through Aspire's interaction service, parts of which Aspire still marks experimental (`ASPIREINTERACTION001`). They ship in A3, after checking which APIs are stable then, so A1 doesn't wait on them.
 
 ### Agents
@@ -267,6 +269,8 @@ The VS Code extension's attach mode already does most of what Aspire needs; it o
 ### Finding the gateway
 
 While the gateway runs, the integration writes `.apim-local/aspire.json` next to the artifacts folder: the gateway URL, the management key, the run mode, and the container ID or process ID. The file is deleted when the AppHost stops, and `.apim-local/` is already ignored by git.
+
+> **Changed in A3:** the file holds a list, because several gateways can share an artifacts folder's parent. The package writes it as soon as the gateway answers, not once it's healthy, so you can attach to see why a configuration doesn't load. It also adds a `.gitignore` to the folder, because not every repository ignores it.
 
 The extension watches for that file. When it appears, the status bar offers **Attach to Aspire**, and attaching gives every view, CodeLens, and command it has in its other modes. The extension doesn't start or stop the gateway in this mode; Aspire owns its lifetime.
 
@@ -331,8 +335,8 @@ Each milestone is its own pull request, merge, and tag, and every tag releases e
 | --- | --- | --- |
 | A0 | `v1.1.0` | Gateway telemetry, configuration, health, validate mode, and the two policies, in the tool and the image |
 | A1 | `v1.2.0` | The first `ApimLocal.Aspire.Hosting` release |
-| A2 | `v1.3.0` if it merges first | The first bridge release, with a `-preview` suffix while Microsoft's integration is in preview |
-| A3 | `v1.4.0` if it merges second | The extension's Aspire support and the prompting commands |
+| A2 | `v1.4.0`, after A3 | The first bridge release, with a `-preview` suffix while Microsoft's integration is in preview |
+| A3 | `v1.3.0` | The extension's Aspire support and the prompting commands |
 
 [MinVer](https://www.nuget.org/packages/minver) derives every version from the latest tag, set once in `Directory.Build.props` with `MinVerTagPrefix` set to `v`:
 
@@ -411,9 +415,9 @@ Gate: a modeled API with a policy, a fragment, a product, and a backend runs loc
 
 ### A3 · Tooling
 
-- [ ] `.apim-local/aspire.json`, and **Attach to Aspire** in the VS Code extension (#60)
-- [ ] Debug Gateway under Aspire, in container and tool modes (#61)
-- [ ] Mint dev token, Show effective policy, and Toggle policy commands (#62)
+- [x] `.apim-local/aspire.json`, and **Attach to Aspire** in the VS Code extension (#60)
+- [x] Debug Gateway under Aspire, in container and tool modes (#61)
+- [x] Mint dev token, Show effective policy, and Toggle policy commands (#62)
 
 Gate: from VS Code, a developer attaches to an Aspire-run gateway and stops on a policy breakpoint.
 

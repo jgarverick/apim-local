@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
 import * as fs from "fs";
+import { AspireGateways } from "./aspire";
+import { AspireGateway, sameGateway } from "./core/aspire";
 import { GatewayClient, GatewayConfig, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
 import { RequestSummary } from "./core/requests";
 import { findArtifactsFolder } from "./core/settings";
@@ -25,6 +27,8 @@ export interface GatewayState {
   /** True while the event stream is connected. */
   live: boolean;
   info?: GatewayInfo;
+  /** The gateway's resource name, when an Aspire AppHost started it. */
+  aspire?: string;
   /** Where the gateway came from, such as "the apim-local .NET tool". */
   description?: string;
   /** Why the gateway isn't running, after an error. */
@@ -33,6 +37,8 @@ export interface GatewayState {
 
 const MODE_LABELS: Record<Mode, string> = { local: "Local", docker: "Docker", attach: "Attached" };
 export const modeLabel = (mode: Mode): string => MODE_LABELS[mode];
+/** How the current gateway runs, for the status bar and the Gateway view. */
+export const stateLabel = (s: GatewayState): string => s.aspire ? "Aspire" : modeLabel(s.mode);
 
 /** Starts, stops, and watches one gateway for the workspace, and publishes its state. */
 export class GatewayController implements vscode.Disposable {
@@ -45,6 +51,11 @@ export class GatewayController implements vscode.Disposable {
   private events?: EventStream;
   private lastAttachUrl?: string;
   private settings?: ResolvedSettings;
+  /** The attached gateway's entry, when an Aspire AppHost started it. */
+  private aspire?: AspireGateway;
+
+  /** Gateways that an Aspire AppHost is running on this workspace's artifacts. */
+  readonly aspireGateways = new AspireGateways();
 
   /** The gateway's configuration, as of the last load or reload. */
   config?: GatewayConfig;
@@ -69,6 +80,14 @@ export class GatewayController implements vscode.Disposable {
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     this.state = { status: "stopped", mode: this.readSettings()?.mode ?? "local", errorCount: 0, live: false };
+    // Aspire owns the gateway's lifetime, so disconnect when Aspire stops or replaces it.
+    this.aspireGateways.onDidChange(() => {
+      const attached = this.aspire;
+      if (attached && this.state.status === "running" && !this.aspireGateways.listed.some(g => sameGateway(g, attached))) {
+        this.log(`Aspire stopped ${attached.name}.`);
+        void this.stop();
+      }
+    });
   }
 
   get current(): GatewayState {
@@ -83,6 +102,12 @@ export class GatewayController implements vscode.Disposable {
   /** Resolved settings owned by this extension's current local or Docker gateway. */
   get resolvedSettings(): Readonly<ResolvedSettings> | undefined {
     return this.settings;
+  }
+
+  /** Where a container's settings files are on this machine, when the extension or Aspire mounted them. */
+  get containerSettings(): { localSettings?: string; overrides?: string } | undefined {
+    if (this.aspire?.mode === "container") return { localSettings: this.aspire.settingsPath, overrides: this.aspire.overridesPath };
+    return this.settings?.mode === "docker" ? { localSettings: this.settings.localSettingsPath, overrides: this.settings.overridesPath } : undefined;
   }
 
   get busy(): boolean {
@@ -220,15 +245,32 @@ export class GatewayController implements vscode.Disposable {
     }
   }
 
+  /** Connects to a gateway an Aspire AppHost started, with the URL and key the AppHost wrote. */
+  async attachAspire(gateway?: AspireGateway): Promise<void> {
+    if (this.busy) return;
+    gateway ??= await this.aspireGateways.pick();
+    if (!gateway) {
+      if (!this.aspireGateways.current.length) {
+        void vscode.window.showInformationMessage(
+          "No Aspire AppHost is running a gateway on this workspace's artifacts. Start the AppHost, and open the folder that has both the AppHost and the artifacts.");
+      }
+      return;
+    }
+    if (this.state.status === "running") await this.stop();
+    this.settings = undefined;
+    await this.run(new AttachRunner(gateway.url, gateway.managementKey, gateway), false, gateway);
+  }
+
   async forgetAttachKey(): Promise<void> {
     const url = this.lastAttachUrl ?? this.readSettings()?.attach.url;
     if (url) await this.context.secrets.delete(secretName(url.replace(/\/+$/, "")));
     void vscode.window.showInformationMessage(`Forgot the management key for ${url}.`);
   }
 
-  private async run(runner: Runner, rethrowKeyErrors = false): Promise<void> {
+  private async run(runner: Runner, rethrowKeyErrors = false, aspire?: AspireGateway): Promise<void> {
     this.runner = runner;
-    this.setState({ status: "starting", mode: runner.mode, message: undefined, errorCount: 0, live: false, info: undefined, baseUrl: undefined });
+    this.aspire = aspire;
+    this.setState({ status: "starting", mode: runner.mode, message: undefined, errorCount: 0, live: false, info: undefined, baseUrl: undefined, aspire: aspire?.name });
     runner.onUnexpectedExit = info => this.onUnexpectedExit(runner, info);
     try {
       const connection = await runner.start();
@@ -291,6 +333,10 @@ export class GatewayController implements vscode.Disposable {
     if (this.settings && info.inContainer) {
       this.artifactsRoot = this.settings.artifactsPath;
       this.generatedRoot = this.settings.generatedPath;
+    } else if (this.aspire && info.inContainer) {
+      // Aspire mounts the artifacts, but the generated sources stay in the container.
+      this.artifactsRoot = this.aspire.artifactsPath;
+      this.generatedRoot = undefined;
     } else {
       const folder = this.workspaceFolder()?.uri.fsPath;
       this.artifactsRoot = exists(info.paths?.artifacts) ? info.paths.artifacts : this.settings?.artifactsPath || (folder ? findArtifactsFolder(folder) : undefined);
@@ -320,7 +366,8 @@ export class GatewayController implements vscode.Disposable {
       this.runner = undefined;
       this.client = undefined;
       this.connection = undefined;
-      this.setState({ status: "stopped", live: false, baseUrl: undefined, port: undefined, info: undefined, errorCount: 0 });
+      this.aspire = undefined;
+      this.setState({ status: "stopped", live: false, aspire: undefined, baseUrl: undefined, port: undefined, info: undefined, errorCount: 0 });
       this.setConfig(undefined);
       this.setRequests([]);
     }
@@ -329,8 +376,10 @@ export class GatewayController implements vscode.Disposable {
   async restart(): Promise<void> {
     const mode = this.state.mode;
     const attachUrl = mode === "attach" ? this.state.baseUrl : undefined;
+    const aspire = this.aspire;
     await this.stop();
-    if (attachUrl) await this.attach(attachUrl);
+    if (aspire) await this.attachAspire(aspire);
+    else if (attachUrl) await this.attach(attachUrl);
     else await this.start();
   }
 
@@ -368,7 +417,7 @@ export class GatewayController implements vscode.Disposable {
 
   private fail(mode: Mode, text: string, notify = true, lastLines: string[] = []): void {
     this.log(text);
-    this.setState({ status: "error", mode, message: text, live: false });
+    this.setState({ status: "error", mode, message: text, live: false, aspire: undefined });
     if (!notify) return;
     void vscode.window.showErrorMessage(text, { detail: lastLines.slice(-5).join("\n") || undefined }, "Show Output").then(choice => {
       if (choice === "Show Output") this.output.show(true);
@@ -377,6 +426,7 @@ export class GatewayController implements vscode.Disposable {
 
   async dispose(): Promise<void> {
     await this.stop().catch(() => undefined);
+    this.aspireGateways.dispose();
     this.changed.dispose();
     this.configChanged.dispose();
     this.requestsChanged.dispose();

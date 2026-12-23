@@ -1,31 +1,40 @@
 import * as vscode from "vscode";
-import { GatewayController, GatewayState, modeLabel } from "../controller";
+import { GatewayController, GatewayState, modeLabel, stateLabel } from "../controller";
 
 /** One status bar item with the gateway's state, mode, and port, and the configuration's error count. */
 export class StatusBar implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem;
   private readonly subscription: vscode.Disposable;
 
-  constructor(controller: GatewayController) {
+  constructor(private readonly controller: GatewayController) {
     this.item = vscode.window.createStatusBarItem("apimLocal.status", vscode.StatusBarAlignment.Left, 50);
     this.item.name = "APIM Local";
     this.item.command = "apimLocal.showActions";
     this.render(controller.current);
-    this.subscription = controller.onDidChangeState(s => this.render(s));
+    this.subscription = vscode.Disposable.from(
+      controller.onDidChangeState(s => this.render(s)),
+      controller.aspireGateways.onDidChange(() => this.render(controller.current)));
     this.item.show();
   }
 
   render(s: GatewayState): void {
-    const mode = modeLabel(s.mode);
+    const mode = stateLabel(s);
     this.item.backgroundColor = undefined;
     const tip = new vscode.MarkdownString(undefined, true);
     tip.isTrusted = false;
 
     switch (s.status) {
-      case "stopped":
+      case "stopped": {
+        const aspire = this.controller.aspireGateways.current;
+        if (aspire.length) {
+          this.item.text = "$(plug) APIM Local: Attach to Aspire";
+          tip.appendMarkdown(`**APIM Local** · Aspire is running ${aspire.map(g => escape(g.name)).join(", ")}\n\nSelect to attach to it or see other actions.`);
+          break;
+        }
         this.item.text = "$(server) APIM Local";
         tip.appendMarkdown(`**APIM Local** · stopped\n\nMode: ${mode}. Select to start the gateway or see other actions.`);
         break;
+      }
       case "starting":
         this.item.text = `$(loading~spin) APIM Local: starting · ${mode}`;
         tip.appendMarkdown(`**APIM Local** · starting in ${mode.toLowerCase()} mode`);
@@ -72,6 +81,8 @@ export async function showActions(controller: GatewayController): Promise<void> 
   const running = s.status === "running";
   const items: ActionItem[] = [];
   if (!running && !controller.busy) {
+    const aspire = controller.aspireGateways.current;
+    if (aspire.length) items.push({ label: "$(plug) Attach to Aspire", description: aspire.map(g => g.name).join(", "), command: "apimLocal.attachAspire" });
     items.push({ label: "$(play) Start", description: modeLabel(controller.readSettings()?.mode ?? "local"), command: "apimLocal.start" });
     items.push({ label: "$(plug) Attach to a running gateway", command: "apimLocal.attach" });
   }

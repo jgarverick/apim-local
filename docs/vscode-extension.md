@@ -116,6 +116,8 @@ block line by line in the policy file itself.
   through `docker exec`. On macOS and Linux, the container sees your files at their own paths, so
   breakpoints bind exactly as they do locally. `vsdbg`'s license allows it only with Microsoft's builds of
   Visual Studio Code, so Docker debugging isn't available in other builds; use local mode there.
+- **Aspire:** If an Aspire AppHost is running a gateway on the workspace's artifacts, the command attaches
+  to that gateway instead of starting another.
 - **Hot reload:** Save a policy while debugging, and the gateway reloads it. Your breakpoints bind to
   the new code in the same debug session.
 - **Stop:** Stopping the gateway ends the debug session. Ending the debug session leaves the gateway
@@ -132,6 +134,10 @@ the policy XML. To set them in the generated `.g.cs` files instead, set
 | `local` | A .NET process: the .NET tool, a DLL, or a project with `dotnet run` | A clean shutdown, then a kill after 5 seconds |
 | `docker` | A container, with `docker run` or `docker compose` | A clean shutdown, then removes the container |
 | `attach` | Whatever already runs it | Disconnects; the gateway keeps running |
+
+To use a gateway that an Aspire AppHost started, select **Attach to Aspire** in the status bar item's
+menu or the Gateway view. It needs no settings, and you can use it in any mode. For details, see
+[Attach and debug from VS Code](aspire.md#attach-and-debug-from-vs-code).
 
 In Docker mode, the extension mounts your artifacts and `apim-local.yaml` read-only, and
 `.apim-local/generated` read-write, so generated expression sources land in your workspace. On macOS
@@ -174,7 +180,7 @@ Paths can use `${workspaceFolder}`, `${userHome}`, and `${env:NAME}`.
 ## Commands
 
 All commands are under **APIM Local** in the Command Palette, including **Start Gateway**, **Stop
-Gateway**, **Restart Gateway**, **Attach to a Running Gateway**, **Reload Configuration**, **Open Control
+Gateway**, **Restart Gateway**, **Attach to a Running Gateway**, **Attach to Aspire**, **Reload Configuration**, **Open Control
 Surface**, **Debug Gateway**, **Open Effective Policy**, **Open Policy File**, **Open Generated Code**, **Send Request**,
 **Export as .http File**, **Mint a Dev Token**, **Reset Rate Limits**, **Show Output**, and **Forget the Attach Management Key**.
 Commands that need a running gateway appear only while it runs.
@@ -187,7 +193,8 @@ extension keeps it local:
 - Every gateway the extension starts listens on `127.0.0.1` and gets a random management key, which
   the extension passes in an environment variable rather than on the command line.
 - For an attached gateway that needs a key, the extension asks for it once and keeps it in VS Code's
-  secret storage.
+  secret storage. For a gateway that Aspire started, it uses the key in `.apim-local/aspire.json`, and only
+  accepts an address on your machine.
 - The control surface panel frames the gateway's page with a one-time UI session, so the key never
   reaches a web page. The panel's own page runs no script.
 - In an untrusted workspace, you can attach to a gateway but not start one, because starting runs

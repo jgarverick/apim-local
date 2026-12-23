@@ -39,6 +39,8 @@ You need one of these, depending on the mode:
   or the gateway's project.
 - **Docker mode:** Docker, with the `ghcr.io/jgarverick/apim-local` image.
 - **Attach mode:** a gateway that's already running, and its URL.
+- **Aspire:** an AppHost that uses the `ApimLocal.Aspire.Hosting` package, version 1.3.0 or later. The
+  extension finds its gateway, with no settings.
 
 To debug policy expressions, you also need the
 [C# extension](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csharp).
