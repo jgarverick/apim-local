@@ -9,7 +9,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 apphost="$root/samples/aspire-apim-local/AppHost.TypeScript"
 feed="$(mktemp -d)"
-aspire_version="17.0.1"
+aspire_version="17.0.2"
 aspire_config="$apphost/aspire.config.json"
 nuget_config="$apphost/nuget.config"
 aspire_backup="$feed/aspire.config.json"
