@@ -212,7 +212,7 @@ jobs:
       EXTENSION_VERSION: ${{ needs.version.outputs.extension_version }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -250,7 +250,7 @@ jobs:
       VSIX: apim-local-${{ needs.version.outputs.extension_version }}.vsix
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
