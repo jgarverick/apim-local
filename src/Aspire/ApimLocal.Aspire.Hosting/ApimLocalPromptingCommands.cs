@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 using ApimLocal.Contract;
 using Aspire.Hosting.ApplicationModel;
@@ -195,7 +197,11 @@ internal static partial class ApimLocalCommands
     {
         var root = XElement.Parse(xml, LoadOptions.PreserveWhitespace);
         foreach (var element in root.DescendantsAndSelf()) element.Attribute("__source")?.Remove();
-        return root.ToString(SaveOptions.DisableFormatting);
+        // XElement.ToString() changes the policy's line endings to the machine's; this keeps them as they are.
+        var text = new StringBuilder();
+        using (var writer = XmlWriter.Create(text, new XmlWriterSettings { OmitXmlDeclaration = true, NewLineHandling = NewLineHandling.None }))
+            root.WriteTo(writer);
+        return text.ToString();
     }
 
     /// <summary>Reports a gateway that stopped or answered with something unexpected as the command's result.</summary>
