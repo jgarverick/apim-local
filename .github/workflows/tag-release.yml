@@ -18,10 +18,9 @@ on:
 
 permissions: {}
 
-# One at a time, so two merges can't compute the same version.
-concurrency:
-  group: tag-release
-  cancel-in-progress: false
+# No concurrency group: GitHub cancels a waiting run when a newer one arrives, which
+# would skip a release without an error. If two runs pick the same version, the
+# second push fails because the tag exists, and re-running it picks the next one.
 
 jobs:
   tag:

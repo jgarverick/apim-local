@@ -22,6 +22,11 @@ if [ -n "$existing" ]; then
 fi
 
 latest=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
+if [ -n "$latest" ] && ! git merge-base --is-ancestor "$latest" "$SHA"; then
+  # CI finished on a later merge first, and that release already has this commit.
+  echo "::notice::$latest is on a later commit, so this merge is already released."
+  exit 0
+fi
 IFS=. read -r major minor patch <<< "${latest:-v0.0.0}"
 major=${major#v}
 case "$bump" in
