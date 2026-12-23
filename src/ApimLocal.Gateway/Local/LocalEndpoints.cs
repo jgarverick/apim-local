@@ -33,12 +33,12 @@ public static class LocalEndpoints
 
         // ---- Configuration ----
         app.MapGet("/_local/status", (ConfigStore store) => Json(BuildConfig(store, options)));
-        app.MapGet("/_local/api/config", (ConfigStore store) => Json(BuildConfig(store, options)));
+        app.MapGet(GatewayContract.Endpoints.Config, (ConfigStore store) => Json(BuildConfig(store, options)));
 
         app.MapPost("/_local/reload", (Delegate)ReloadAsync);
         app.MapPost(GatewayContract.Endpoints.Reload, (Delegate)ReloadAsync);
 
-        app.MapGet("/_local/api/policy", (string api, string op, string? product, ConfigStore store) =>
+        app.MapGet(GatewayContract.Endpoints.EffectivePolicy, (string api, string op, string? product, ConfigStore store) =>
         {
             var snapshot = store.Current;
             return snapshot.EffectivePolicies.TryGetValue((api, op, product ?? string.Empty), out var xml)
@@ -105,8 +105,8 @@ public static class LocalEndpoints
             return Json(new JObject { ["reset"] = counters });
         });
 
-        app.MapGet("/_local/api/toggles", (RuntimeToggles toggles) => Json(new JObject { ["disabled"] = new JArray(toggles.Disabled) }));
-        app.MapPut("/_local/api/toggles", async (HttpRequest request, RuntimeToggles toggles) =>
+        app.MapGet(GatewayContract.Endpoints.Toggles, (RuntimeToggles toggles) => Json(new JObject { ["disabled"] = new JArray(toggles.Disabled) }));
+        app.MapPut(GatewayContract.Endpoints.Toggles, async (HttpRequest request, RuntimeToggles toggles) =>
         {
             var body = JObject.Parse(await new StreamReader(request.Body).ReadToEndAsync());
             toggles.Set((body["disabled"] as JArray)?.Select(t => t.ToString()) ?? Enumerable.Empty<string>());
@@ -114,7 +114,7 @@ public static class LocalEndpoints
         });
 
         // ---- Dev tokens ----
-        app.MapGet("/_local/token", (HttpRequest request, ConfigStore store) =>
+        app.MapGet(GatewayContract.Endpoints.Token, (HttpRequest request, ConfigStore store) =>
         {
             var claims = new JObject();
             foreach (var role in request.Query["roles"].SelectMany(r => (r ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries)))
@@ -131,7 +131,7 @@ public static class LocalEndpoints
             });
         });
 
-        app.MapPost("/_local/token", async (HttpRequest request, ConfigStore store) =>
+        app.MapPost(GatewayContract.Endpoints.Token, async (HttpRequest request, ConfigStore store) =>
         {
             var text = await new StreamReader(request.Body).ReadToEndAsync();
             return MintToken(store, string.IsNullOrWhiteSpace(text) ? new JObject() : JObject.Parse(text));

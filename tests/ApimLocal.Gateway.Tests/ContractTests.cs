@@ -59,6 +59,16 @@ public sealed class ContractTests
             Assert.True(keyed.IsSuccessStatusCode, $"{path} returned {(int)keyed.StatusCode}");
         }
 
+        foreach (var path in new[] { GatewayContract.Endpoints.Info, GatewayContract.Endpoints.Config, GatewayContract.Endpoints.Toggles })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await gateway.Client.GetAsync(path, token)).StatusCode);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add(GatewayContract.ManagementKeyHeader, key);
+            var keyed = await gateway.Client.SendAsync(request, token);
+            Assert.True(keyed.IsSuccessStatusCode, $"{path} returned {(int)keyed.StatusCode}");
+        }
+
         using var info = new HttpRequestMessage(HttpMethod.Get, GatewayContract.Endpoints.Info);
         info.Headers.Add(GatewayContract.ManagementKeyHeader, key);
         Assert.Equal(HttpStatusCode.OK, (await gateway.Client.SendAsync(info, token)).StatusCode);

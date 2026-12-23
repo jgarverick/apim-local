@@ -263,6 +263,8 @@ public static class ApimLocalBuilderExtensions
                 context.EnvironmentVariables[GatewayContract.Settings.OverridesPath] = container ? ContainerPath(overrides) : overrides;
 
             context.EnvironmentVariables[GatewayContract.Settings.ManagementKey] = resource.ManagementKey;
+            // Breakpoints go in the policy.xml files, as they do for a gateway VS Code starts.
+            context.EnvironmentVariables[GatewayContract.Settings.ExpressionSourceMapping] = "policy";
             settings.WriteTo(context.EnvironmentVariables);
         });
 
@@ -297,6 +299,7 @@ public static class ApimLocalBuilderExtensions
         });
 
         ApimLocalCommands.Add(builder);
+        ApimLocalDiscovery.Add(builder);
         ApimLocalValidation.TryAdd(builder);
         return builder;
     }
