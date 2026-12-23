@@ -23,7 +23,7 @@ public sealed class FlowPolicyTests
         if (mockExample is not null)
         {
             var spec = Path.Combine(artifacts, "apis", "telemetry", "specification.yaml");
-            var text = await File.ReadAllTextAsync(spec, TestContext.Current.CancellationToken);
+            var text = (await File.ReadAllTextAsync(spec, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
             var original = "          description: The item.\n";
             Assert.Contains(original, text);
             var withExample = original
