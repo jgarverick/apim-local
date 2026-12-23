@@ -32,7 +32,7 @@ public sealed class PublishTests
             bridge(apim);
             apim.AddApi("catalog-api", catalog, "catalog").WithInboundPolicy("<rate-limit calls=\"5\" renewal-period=\"60\" />");
             using var app = builder.Build();
-            await app.RunAsync(TestContext.Current.CancellationToken);
+            await app.RunAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
             return (builder.Resources.Select(r => $"{r.GetType().Name} {r.Name}").ToArray(), File.ReadAllText(Path.Combine(output, "apim.module.bicep")));
         }
         finally { Directory.Delete(output, recursive: true); }
