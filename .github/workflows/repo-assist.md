@@ -243,6 +243,13 @@ jobs:
           EOF
 
 steps:
+  # The agent's container inherits XDG_RUNTIME_DIR but doesn't have the runner's /run/user directory, and
+  # dotnet build fails without it. /tmp/gh-aw is mounted in the container.
+  - name: Give .NET a runtime directory
+    run: |
+      mkdir -p -m 700 /tmp/gh-aw/xdg-runtime
+      echo "XDG_RUNTIME_DIR=/tmp/gh-aw/xdg-runtime" >> "$GITHUB_ENV"
+
   - name: Initialize Repo Assist memory
     env:
       MEMORY_DIR: /tmp/gh-aw/repo-memory/default
