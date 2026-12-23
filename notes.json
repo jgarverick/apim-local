@@ -4,7 +4,14 @@
     "labelling_after": null,
     "investigation_after": null
   },
-  "issues": [],
+  "issues": [
+    {
+      "number": 107,
+      "state": "awaiting_clarification",
+      "updated_at": "2026-12-23",
+      "note": "Requested sanitized build error, command and SDK version; root cause unverified."
+    }
+  ],
   "fixes": [],
   "checks": [
     {
@@ -14,16 +21,22 @@
       "follow_up": null
     },
     {
-      "area": "repo_assist_prs",
-      "checked_at": "2026-12-20",
-      "result": "Open issues are Aspire roadmap items (maintainer: no PRs for #58-#62), automation reports, and repo-assist branches; none fixable.",
-      "follow_up": null
-    },
-    {
       "area": "tests",
       "checked_at": "2026-12-21",
       "result": "Added FlowPolicyTests (choose, return-response, mock-response, cors) on branch repo-assist/test-flow-policies-20261221; 12 pass. Earlier branches: access-policies (20261220), message-policies (20261221, issue #86 as PR creation was blocked).",
       "follow_up": "Next gaps: AccessPolicies validate-jwt, IntegrationPolicies, BackendForwarder."
+    },
+    {
+      "area": "performance",
+      "checked_at": "2026-12-23",
+      "result": "Reviewed GatewaySnapshot routing; per-request grouping is a candidate but no measurable benefit established.",
+      "follow_up": "Benchmark representative routes before proposing a change."
+    },
+    {
+      "area": "repo_assist_prs",
+      "checked_at": "2026-12-23",
+      "result": "No open Repo Assist PRs; open failure report #107 needs sanitized diagnostic details.",
+      "follow_up": null
     }
   ],
   "completed_actions": [],
