@@ -1,0 +1,44 @@
+name: Tag release
+
+# Tags a merged pull request that has a release label, and starts the Release
+# workflow for the tag:
+# - `release: major`, `release: minor`, or `release: patch` sets which part of
+#   the latest vX.Y.Z tag goes up. A merge without a label isn't tagged.
+# - The tag waits for CI to pass on main, because a published version can't be
+#   replaced. If CI fails, re-run it: this runs again when CI finishes.
+#
+# A tag that GITHUB_TOKEN pushes doesn't start other workflows, so this starts
+# release.yml itself. GITHUB_TOKEN can do that, and no other token is needed.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# One at a time, so two merges can't compute the same version.
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Creates the tag.
+      actions: write # Starts release.yml.
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Tag the merge and start the release
+        run: bash scripts/tag-release.sh

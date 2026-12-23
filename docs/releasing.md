@@ -1,7 +1,22 @@
 # Release apim-local
 
-To cut a release, push a tag such as `v1.1.0`. The `Release` workflow builds everything at the tag's
-version and checks that the tool and the image report it. Once every part builds, it publishes:
+To cut a release, add one of these labels to a pull request before you merge it:
+
+| Label | Next version after `v1.2.3` |
+| --- | --- |
+| `release: patch` | `v1.2.4` |
+| `release: minor` | `v1.3.0` |
+| `release: major` | `v2.0.0` |
+
+After the merge, the [`Tag release`](../.github/workflows/tag-release.yml) workflow waits for CI to pass on
+`main`, tags the merge commit, and starts the `Release` workflow. A merge without a label isn't released.
+If CI fails on `main`, re-run it, and the tag follows when it passes. CI skips a merge that changes only
+documentation, so a label has no effect there.
+
+You can also push a tag yourself, such as `v1.1.0` or a pre-release.
+
+The `Release` workflow builds everything at the tag's version and checks that the tool and the image
+report it. Once every part builds, it publishes:
 
 - The .NET tool to NuGet
 - The image to GitHub Container Registry, tagged with the version and `latest`
@@ -11,7 +26,7 @@ version and checks that the tool and the image report it. Once every part builds
 A tag with a pre-release suffix, such as `v1.1.0-rc.1`, publishes the tool and the image and makes a
 pre-release on GitHub with the `.vsix` attached, but doesn't publish the extension: the Marketplace and
 Open VSX accept only `major.minor.patch` versions. To build everything without publishing, run the
-workflow manually. Enter a version, or leave it empty to use the commit's MinVer version.
+workflow manually with its **publish** option off. Enter a version, or leave it empty to use the commit's MinVer version.
 
 ## Versions
 
@@ -26,7 +41,7 @@ prefix:
   other jobs: to .NET as `MinVerVersionOverride`, to the image as the `VERSION` build argument, and to
   the extension through `npm version`. The extension uses only the `major.minor.patch` part of that
   version for its npm package version and `.vsix` filename; the tool and image keep MinVer's full
-  prerelease version. On a tag push, the workflow fails if MinVer's version doesn't match the tag.
+  prerelease version. For a tag, the workflow fails if MinVer's version doesn't match the tag.
 - **In a container build:** the build context has no git history, so `docker build` without a
   `VERSION` argument gets `0.0.0-local`.
 

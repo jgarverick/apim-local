@@ -121,7 +121,7 @@ for docs and posts. To capture them again after a UI change:
 
 Larger features start as a spec in [`docs/specs`](docs/specs), then become a GitHub milestone per stage and an issue per piece of work, grouped under one parent issue.
 
-1. Each milestone is its own branch, pull request, merge, and tag.
+1. Each milestone is its own branch, pull request, merge, and tag. To tag and release it when it merges, add a [release label](docs/releasing.md) to the pull request.
 1. When work on an issue starts, add the `in progress` label and comment with the branch name.
 1. While the work is in progress, comment on the issue when a decision, a finding, or a change of scope comes up, and check off acceptance criteria as they're met.
 1. The pull request lists `Closes #n` for each issue it finishes, so merging closes them. Remove the `in progress` label from anything that's still open.
