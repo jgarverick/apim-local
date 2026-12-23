@@ -52,10 +52,10 @@ Aspire already has every extension point this needs. apim-local lacks three thin
 ### apim-local today
 
 - **Delivery:** a .NET tool (`apim-local`) and a container image (`ghcr.io/jgarverick/apim-local`), both at the latest release version.
-- **Configuration:** an APIOps artifacts folder, plus `apim-local.yaml` for subscription keys, named values, backend URLs, and API service URLs. That file is the only way to set those values; the environment can't.
+- **Configuration:** an APIOps artifacts folder, plus `apim-local.yaml` for subscription keys, named values, backend URLs, and API service URLs. The same values can also come from `ApimLocal__*` settings, such as environment variables.
 - **Management:** a management API under `/_local/api` (reload, toggles, rate-limit reset, requests, events), protected by an optional key. Also `/_local/health` and the control surface at `/_local/ui`.
-- **Telemetry:** none. Policy traces exist only in the gateway's own request store and in the `x-apim-local-trace` response header.
-- **Policies:** the common statements, including `trace` and `send-request`. `emit-metric` and `log-to-eventhub` aren't implemented.
+- **Telemetry:** traces, metrics, and logs over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, with a span per policy section and statement. Policy traces are also in the gateway's own request store and the `x-apim-local-trace` response header.
+- **Policies:** the common statements, including `trace`, `send-request`, `emit-metric`, and `log-to-eventhub`.
 
 ## The hosting integration
 
@@ -203,7 +203,7 @@ The `ApimLocal.Gateway` meter publishes:
 | `apim.config.reloads` | Counter | `{reload}` | `outcome` (`success` or `error`) |
 | `apim.expression.compile_errors` | UpDownCounter | `{error}` | none |
 
-The gateway also implements the `emit-metric` policy, which in Azure sends a custom metric to Application Insights. Locally, each `emit-metric` name becomes a counter on the `ApimLocal.Policies` meter, with the policy's dimensions as attributes, so the dashboard shows the metrics your policies emit.
+The gateway also implements the `emit-metric` policy, which in Azure sends a custom metric to Application Insights. Locally, each `emit-metric` name becomes a counter on the `ApimLocal.Gateway` meter, with the policy's dimensions as attributes, so the dashboard shows the metrics your policies emit.
 
 ### Logs
 
