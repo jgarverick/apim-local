@@ -170,6 +170,9 @@ internal static class DiscoveryFile
     /// <summary>Increase this only for changes that break readers, such as a removed or renamed field.</summary>
     internal const int Version = 1;
 
+    /// <summary>Covers the file, its lock, and the temporary file it's written to.</summary>
+    private const string IgnoreRule = "aspire.*";
+
     private static readonly Lock Gate = new();
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -266,14 +269,14 @@ internal static class DiscoveryFile
 
     private static void EnsureIgnored(string folder)
     {
-        string[] rules = ["aspire.json", "aspire.lock", "aspire.json.*.tmp"];
         var ignore = Path.Combine(folder, ".gitignore");
         var existing = File.Exists(ignore) ? File.ReadAllText(ignore) : "";
-        var lines = existing.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
-        if (lines.TakeLast(rules.Length).SequenceEqual(rules)) return;
+        var lastRule = existing.Split('\n').Select(line => line.TrimEnd('\r'))
+            .LastOrDefault(line => line.Length > 0 && !line.StartsWith('#'));
+        if (lastRule is "*" or IgnoreRule) return;
 
-        var separator = existing.Length > 0 && !existing.EndsWith('\n') ? Environment.NewLine : "";
-        File.AppendAllText(ignore, separator + string.Join(Environment.NewLine, rules) + Environment.NewLine);
+        var separator = existing.Length > 0 && !existing.EndsWith('\n') ? "\n" : "";
+        File.AppendAllText(ignore, separator + IgnoreRule + "\n");
     }
 
     private static bool Same(DiscoveryEntry entry, string name, int appHostProcessId)

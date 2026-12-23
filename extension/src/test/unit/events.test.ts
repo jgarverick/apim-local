@@ -74,58 +74,32 @@ describe("EventStream", () => {
     }
   });
 
-  it("follows redirects for non-Aspire connections", async () => {
-    let redirected = 0;
-    const s = await serve((req, res) => {
-      if (req.url === "/events") {
-        res.writeHead(302, { Location: "/stream" });
-        res.end();
-        return;
-      }
-      redirected++;
+  it("rejects a key-bearing stream redirect without forwarding the key", async () => {
+    const received: (string | string[] | undefined)[] = [];
+    const target = await serve((req, res) => {
+      received.push(req.headers["x-apimlocal-key"]);
       res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.write("event: config\ndata: followed\n\n");
+      res.end();
+    });
+    let redirects = 0;
+    const source = await serve((_req, res) => {
+      redirects++;
+      res.writeHead(307, { Location: target.url + "/events" });
+      res.end();
     });
     const events: ServerSentEvent[] = [];
-    const stream = new EventStream(`${s.url}/events`, {}, { onEvent: e => events.push(e) }, fast);
+    const stream = new EventStream(source.url + "/events", { "X-ApimLocal-Key": "secret" }, { onEvent: e => events.push(e) }, fast);
     stream.start();
     try {
-      await waitFor(() => events.length === 1);
-      assert.strictEqual(events[0].data, "followed");
-      assert.strictEqual(redirected, 1);
-    } finally {
-      stream.close();
-      await s.close();
-    }
-  });
-
-  it("rejects redirects for Aspire event streams", async () => {
-    let redirected = 0;
-    let followed = 0;
-    const s = await serve((req, res) => {
-      if (req.url === "/events") {
-        redirected++;
-        res.writeHead(302, { Location: "/stream" });
-        res.end();
-        return;
-      }
-      followed++;
-      res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.write("event: config\ndata: followed\n\n");
-    });
-    const events: ServerSentEvent[] = [];
-    const states: boolean[] = [];
-    const stream = new EventStream(`${s.url}/events`, {}, { onEvent: e => events.push(e), onConnection: c => states.push(c) }, fast, true);
-    stream.start();
-    try {
+      await waitFor(() => redirects > 0);
       await new Promise(resolve => setTimeout(resolve, 120));
-      assert.ok(redirected > 0);
-      assert.strictEqual(followed, 0);
+      assert.strictEqual(received.length, 0);
       assert.deepStrictEqual(events, []);
-      assert.deepStrictEqual(states, []);
+      assert.ok(redirects > 1, "the failed connection should retry");
     } finally {
       stream.close();
-      await s.close();
+      await source.close();
+      await target.close();
     }
   });
 

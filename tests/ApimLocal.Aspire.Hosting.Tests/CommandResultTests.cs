@@ -68,6 +68,13 @@ public sealed class CommandResultTests
     }
 
     [Fact]
+    public void Toggling_lists_the_policies_the_settings_file_turns_off_too()
+    {
+        var result = ApimLocalCommands.ToggleResult(Response("""{"disabled":["cors"]}"""), "rate-limit", "on", ["validate-jwt", "cors"]);
+        Assert.Equal("rate-limit is on. Turned off now: cors, validate-jwt.", result.Message);
+    }
+
+    [Fact]
     public void Operation_options_name_the_api_and_operation()
     {
         var config = JsonDocument.Parse("""

@@ -62,43 +62,6 @@ describe("GatewayClient", () => {
     }
   });
 
-  it("follows redirects for non-Aspire connections", async () => {
-    let redirected = 0;
-    const s = await serve((req, res) => {
-      if (req.url === "/_local/api/info") {
-        res.writeHead(302, { Location: "/info" });
-        res.end();
-      } else {
-        redirected++;
-        res.end(JSON.stringify({ name: "apim-local", apiVersion: 1 }));
-      }
-    });
-    try {
-      assert.strictEqual((await new GatewayClient(s.url).info()).apiVersion, 1);
-      assert.strictEqual(redirected, 1);
-    } finally {
-      await s.close();
-    }
-  });
-
-  it("rejects redirects for Aspire connections", async () => {
-    let redirected = 0;
-    const s = await serve((req, res) => {
-      if (req.url === "/_local/api/info") {
-        res.writeHead(302, { Location: "/info" });
-        res.end();
-      } else {
-        redirected++;
-        res.end(JSON.stringify({ name: "apim-local", apiVersion: 1 }));
-      }
-    });
-    try {
-      await assert.rejects(new GatewayClient(s.url, undefined, 1000, true).info(), /Couldn't reach the gateway/);
-      assert.strictEqual(redirected, 0);
-    } finally {
-      await s.close();
-    }
-  });
 });
 
 describe("errorCount", () => {
@@ -145,7 +108,7 @@ describe("probe", () => {
     }
   });
 
-  it("does not follow redirects when checking an Aspire gateway", async () => {
+  it("rejects redirects when probing any gateway", async () => {
     let received = false;
     const target = await serve((_req, res) => {
       received = true;
@@ -153,10 +116,10 @@ describe("probe", () => {
     });
     const source = await serve((_req, res) => { res.writeHead(302, { Location: target.url }); res.end(); });
     try {
-      assert.deepStrictEqual(await probe(source.url, "secret", 1500, true), { kind: "other", status: 302 });
+      assert.deepStrictEqual(await probe(source.url, "secret"), { kind: "other" });
       assert.strictEqual(received, false);
-      assert.strictEqual((await probe(source.url)).kind, "gateway");
-      assert.strictEqual(received, true);
+      assert.deepStrictEqual(await probe(source.url), { kind: "other" });
+      assert.strictEqual(received, false);
     } finally {
       await source.close();
       await target.close();
@@ -165,5 +128,22 @@ describe("probe", () => {
 
   it("reports a free port", async () => {
     assert.deepStrictEqual(await probe(`http://127.0.0.1:${await freePort()}`), { kind: "none" });
+  });
+});
+
+describe("redirects", () => {
+  it("are refused for API requests and probes, so the key never goes to another address", async () => {
+    const received: (string | string[] | undefined)[] = [];
+    const other = await serve((req, res) => { received.push(req.headers["x-apimlocal-key"]); res.end("{}"); });
+    const s = await serve((req, res) => { res.writeHead(307, { Location: other.url + req.url }); res.end(); });
+    try {
+      assert.strictEqual((await probe(s.url, "secret")).kind, "other");
+      assert.deepStrictEqual(received, []);
+      await assert.rejects(new GatewayClient(s.url, "secret").info(), /Couldn't reach the gateway/);
+      assert.deepStrictEqual(received, []);
+    } finally {
+      await s.close();
+      await other.close();
+    }
   });
 });

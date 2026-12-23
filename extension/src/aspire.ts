@@ -62,7 +62,7 @@ export class AspireGateways implements vscode.Disposable {
     const listed = this.listed;
     const pending = (async () => {
       const answers = await Promise.all(listed.map(async g => {
-        const found = await probe(g.url, g.managementKey, 1500, true);
+        const found = await probe(g.url, g.managementKey);
         return found.kind === "gateway" ? g : undefined;
       }));
       if (this.disposed) return;

@@ -83,7 +83,7 @@ export class GatewayHttpError extends Error {
 export class GatewayClient {
   readonly baseUrl: string;
 
-  constructor(baseUrl: string, readonly key?: string, private readonly timeoutMs = 10000, private readonly rejectRedirects = false) {
+  constructor(baseUrl: string, readonly key?: string, private readonly timeoutMs = 10000) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
 
@@ -102,8 +102,8 @@ export class GatewayClient {
         method,
         headers: { ...this.headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
-        redirect: this.rejectRedirects ? "error" : "follow",
       });
     } catch (err) {
       const reason = err instanceof Error && err.name === "TimeoutError" ? "timed out" : describe(err);

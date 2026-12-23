@@ -125,14 +125,25 @@ public sealed class DiscoveryFileTests : IDisposable
         var rules = System.IO.File.ReadAllLines(ignore);
         Assert.Contains("# keep existing rules", rules);
         Assert.Contains("custom.txt", rules);
-        Assert.Contains("aspire.json", rules);
-        Assert.Contains("aspire.lock", rules);
-        Assert.Contains("aspire.json.*.tmp", rules);
-        Assert.Equal(1, rules.Count(rule => rule == "aspire.json"));
-        Assert.Equal(1, rules.Count(rule => rule == "aspire.lock"));
-        Assert.Equal(1, rules.Count(rule => rule == "aspire.json.*.tmp"));
+        Assert.Equal(1, rules.Count(rule => rule == "aspire.*"));
         if (!OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, System.IO.File.GetUnixFileMode(File));
+    }
+
+    [Theory]
+    [InlineData("generated/", "generated/\naspire.*\n")]
+    [InlineData("generated/\n", "generated/\naspire.*\n")]
+    [InlineData("*\n", "*\n")]
+    [InlineData("*\n!aspire.json\n", "*\n!aspire.json\naspire.*\n")]
+    [InlineData("aspire.*\n!aspire.json.*.tmp\n", "aspire.*\n!aspire.json.*.tmp\naspire.*\n")]
+    public void Adds_to_a_gitignore_that_doesnt_cover_the_key(string rules, string expected)
+    {
+        var ignore = Path.Combine(_root, ".apim-local", ".gitignore");
+        Directory.CreateDirectory(Path.GetDirectoryName(ignore)!);
+        System.IO.File.WriteAllText(ignore, rules);
+        DiscoveryFile.Upsert(File, Entry("dev"));
+        DiscoveryFile.Upsert(File, Entry("test"));
+        Assert.Equal(expected, System.IO.File.ReadAllText(ignore));
     }
 
     [Fact]

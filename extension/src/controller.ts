@@ -4,11 +4,10 @@ import { AspireGateways } from "./aspire";
 import { AspireGateway, gatewaysOn, sameGateway } from "./core/aspire";
 import { GatewayClient, GatewayConfig, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
 import { RequestSummary } from "./core/requests";
-import { findArtifactsFolder, resolvePath } from "./core/settings";
 import { probe } from "./core/detect";
 import { EventStream } from "./core/events";
 import { GatewayNotFoundError } from "./core/commands";
-import { Mode, RawSettings, ResolvedSettings, SettingsError, resolveSettings } from "./core/settings";
+import { Mode, RawSettings, ResolvedSettings, SettingsError, findArtifactsFolder, resolvePath, resolveSettings } from "./core/settings";
 import { checkApiVersion } from "./core/version";
 import { AttachRunner } from "./runners/attach";
 import { DockerRunner } from "./runners/docker";
@@ -84,13 +83,14 @@ export class GatewayController implements vscode.Disposable {
   constructor(private readonly context: vscode.ExtensionContext, private readonly output: vscode.OutputChannel) {
     this.state = { status: "stopped", mode: this.readSettings()?.mode ?? "local", errorCount: 0, live: false };
     // Aspire owns the gateway's lifetime, so disconnect when Aspire stops or replaces it.
-    this.aspireGateways.onDidChange(() => {
-      const attached = this.aspire;
-      if (attached && this.state.status === "running" && !this.aspireGateways.listed.some(g => sameGateway(g, attached))) {
-        this.log(`Aspire stopped ${attached.name}.`);
-        void this.stop();
-      }
-    });
+    this.aspireGateways.onDidChange(() => this.disconnectIfAspireRemoved());
+  }
+
+  private disconnectIfAspireRemoved(): void {
+    const attached = this.aspire;
+    if (!attached || this.state.status !== "running" || this.aspireGateways.listed.some(g => sameGateway(g, attached))) return;
+    this.log(`Aspire stopped ${attached.name}.`);
+    void this.stop();
   }
 
   get current(): GatewayState {
@@ -310,7 +310,7 @@ export class GatewayController implements vscode.Disposable {
 
   /** Reads the gateway's info and configuration, checks the contract version, and opens the event stream. */
   private async connect(connection: Connection, runner: Runner): Promise<void> {
-    const client = new GatewayClient(connection.baseUrl, connection.key, undefined, this.aspire !== undefined);
+    const client = new GatewayClient(connection.baseUrl, connection.key);
     const info = await client.info();
     if (this.runner !== runner) return;
     const check = checkApiVersion(info.apiVersion, info.version);
@@ -340,7 +340,7 @@ export class GatewayController implements vscode.Disposable {
         // Catch up on requests missed while the stream was down.
         if (live) void client.request<RequestSummary[]>("GET", "/_local/api/requests?limit=" + GatewayController.MAX_REQUESTS).then(list => this.setRequests(list), () => undefined);
       },
-    }, undefined, this.aspire !== undefined);
+    });
     this.events.start();
 
     const port = Number(new URL(connection.baseUrl).port) || undefined;
@@ -365,7 +365,7 @@ export class GatewayController implements vscode.Disposable {
     const generation = this.aspireCheckGeneration;
     this.aspireCheck = setTimeout(async () => {
       this.aspireCheck = undefined;
-      const result = await probe(aspire.url, aspire.managementKey, 1500, true);
+      const result = await probe(aspire.url, aspire.managementKey);
       if (generation !== this.aspireCheckGeneration || this.runner !== runner || this.state.live) return;
       if (result.kind === "gateway") {
         this.scheduleAspireCheck(runner);
