@@ -35,7 +35,8 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
     this.pending ??= setTimeout(() => {
       this.pending = undefined;
       const s = this.controller.current;
-      const shown = s.status === "running" ? [stateLabel(s), s.baseUrl, s.description, s.errorCount, s.info, this.controller.config] : [];
+      // The view shows everything about a running gateway except whether its event stream is connected.
+      const shown = s.status === "running" ? [...Object.values({ ...s, live: undefined }), this.controller.config] : [];
       if (shown.length === this.shown.length && shown.every((value, i) => value === this.shown[i])) return;
       this.shown = shown;
       this.changed.fire(undefined);
