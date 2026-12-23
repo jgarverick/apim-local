@@ -1,42 +1,48 @@
 #!/usr/bin/env bash
-# Tags the commit in SHA if the pull request that merged as it has a release label, and starts the
-# Release workflow for the tag. tag-release.yml runs this. DRY_RUN=1 prints the version and stops.
+# Tags the commit in SHA if a pull request merged since the latest release has a release label, and
+# starts the Release workflow for the tag. tag-release.yml runs this. DRY_RUN=1 prints the version and
+# stops.
 set -euo pipefail
 
 : "${SHA:?}" "${GITHUB_REPOSITORY:?}"
 
-labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
-  --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\") | .labels[].name | select(startswith(\"release: \"))")
-case "$labels" in
-  "") echo "No release label on this merge, so there's nothing to tag."; exit 0 ;;
-  "release: major" | "release: minor" | "release: patch") bump=${labels#release: } ;;
-  *) echo "::error::Use one of release: major, release: minor, or release: patch. Found: ${labels//$'\n'/, }"; exit 1 ;;
-esac
-
-# A re-run of CI must not release the same commit twice. If the earlier run made the tag but couldn't
-# start the release, start it from the Actions tab.
-existing=$(git tag --points-at "$SHA" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
-if [ -n "$existing" ]; then
-  echo "::notice::$existing already points at this commit."
-  exit 0
-fi
-
 latest=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
-if [ -n "$latest" ] && ! git merge-base --is-ancestor "$latest" "$SHA"; then
-  # CI finished on a later merge first, and that release already has this commit.
-  echo "::notice::$latest is on a later commit, so this merge is already released."
+if [ -n "$latest" ] && git merge-base --is-ancestor "$SHA" "$latest"; then
+  # CI ran again, or finished on a later merge first. If the tag exists but its release didn't start,
+  # start release.yml from the Actions tab.
+  echo "::notice::$latest already includes this commit."
   exit 0
 fi
+
+# Take the largest label since the latest release, not only this merge's. An earlier merge whose CI
+# failed, or hasn't finished, ships in this release too, so its label counts.
+bump=0
+for commit in $(git rev-list --first-parent "${latest:+$latest..}$SHA"); do
+  labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
+    --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$commit\") | .labels[].name | select(startswith(\"release: \"))")
+  while IFS= read -r label; do
+    case "$label" in
+      "") size=0 ;;
+      "release: patch") size=1 ;;
+      "release: minor") size=2 ;;
+      "release: major") size=3 ;;
+      *) echo "::error::Use release: major, release: minor, or release: patch. Found $label on $commit."; exit 1 ;;
+    esac
+    if [ "$size" -gt "$bump" ]; then bump=$size; fi
+  done <<< "$labels"
+done
+
 IFS=. read -r major minor patch <<< "${latest:-v0.0.0}"
 major=${major#v}
 case "$bump" in
-  major) next="v$((major + 1)).0.0" ;;
-  minor) next="v$major.$((minor + 1)).0" ;;
-  patch) next="v$major.$minor.$((patch + 1))" ;;
+  0) echo "No merge since ${latest:-the start} has a release label, so there's nothing to tag."; exit 0 ;;
+  1) next="v$major.$minor.$((patch + 1))" ;;
+  2) next="v$major.$((minor + 1)).0" ;;
+  3) next="v$((major + 1)).0.0" ;;
 esac
 
-echo "::notice::$bump release: ${latest:-no tag yet} to $next at $SHA."
-[ "${DRY_RUN:-}" = 1 ] && exit 0
+echo "::notice::Tagging $SHA as $next, after ${latest:-no earlier tag}."
+if [ "${DRY_RUN:-}" = 1 ]; then exit 0; fi
 
 git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
   tag -a "$next" "$SHA" -m "$next"

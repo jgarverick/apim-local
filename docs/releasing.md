@@ -9,9 +9,12 @@ To cut a release, add one of these labels to a pull request before you merge it:
 | `release: major` | `v2.0.0` |
 
 After the merge, the [`Tag release`](../.github/workflows/tag-release.yml) workflow waits for CI to pass on
-`main`, tags the merge commit, and starts the `Release` workflow. A merge without a label isn't released.
-If CI fails on `main`, re-run it, and the tag follows when it passes. CI skips a merge that changes only
-documentation, so a label has no effect there.
+`main`, tags the merge commit, and starts the `Release` workflow. A merge without a label isn't released
+on its own; it ships with the next release.
+
+If CI fails on `main`, re-run it or merge a fix, and the tag follows when CI passes. The largest label
+since the latest release counts, so the fix doesn't need one. CI skips a merge that changes only
+documentation, so a label there takes effect with the next merge that runs CI.
 
 You can also push a tag yourself, such as `v1.1.0` or a pre-release.
 
