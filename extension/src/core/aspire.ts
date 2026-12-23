@@ -1,4 +1,6 @@
 import * as fs from "fs";
+import * as path from "path";
+import { samePath } from "./sources";
 
 /** Where the Aspire hosting package describes the gateways it started, next to each artifacts folder. */
 export const ASPIRE_FILE_GLOB = "**/.apim-local/aspire.json";
@@ -55,6 +57,17 @@ export function isLoopback(url: string): boolean {
 
 export function readAspireFile(file: string): AspireGateway[] {
   try { return parseAspireFile(fs.readFileSync(file, "utf8")); } catch { return []; }
+}
+
+/**
+ * The gateways that run a given artifacts folder. With no folder to compare, every gateway qualifies: the workspace has
+ * no artifacts of its own that a gateway could be confused with.
+ */
+export function gatewaysOn(gateways: AspireGateway[], artifactsFolder: string | undefined): AspireGateway[] {
+  if (!artifactsFolder) return gateways;
+  const real = (folder: string) => { try { return fs.realpathSync.native(folder); } catch { return path.resolve(folder); } };
+  const own = real(artifactsFolder);
+  return gateways.filter(g => g.artifactsPath && samePath(real(g.artifactsPath), own));
 }
 
 /** True for the same run of a gateway. A restart gives it a new process or container. */

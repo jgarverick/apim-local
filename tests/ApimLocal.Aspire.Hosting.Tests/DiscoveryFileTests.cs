@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Aspire.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace ApimLocal.Aspire.Tests;
@@ -43,6 +45,40 @@ public sealed class DiscoveryFileTests : IDisposable
         DiscoveryFile.Upsert(File, Entry("new"));
         Assert.Equal("new", Assert.Single(DiscoveryFile.Read(File)).Name);
     }
+
+    [Fact]
+    public async Task Waits_for_another_AppHost_to_finish_changing_the_file()
+    {
+        DiscoveryFile.Upsert(File, Entry("mine"));
+        Task upsert;
+        // What another AppHost holds while it reads and writes the file.
+        await using (new FileStream(DiscoveryFile.LockFor(File), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            upsert = Task.Run(() => DiscoveryFile.Upsert(File, Entry("other")), TestContext.Current.CancellationToken);
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+            Assert.False(upsert.IsCompleted);
+            Assert.Equal("mine", Assert.Single(DiscoveryFile.Read(File)).Name);
+        }
+        await upsert;
+        Assert.Equal(["mine", "other"], DiscoveryFile.Read(File).Select(e => e.Name));
+    }
+
+    [Fact]
+    public async Task A_gateway_that_times_out_is_asked_again()
+    {
+        var calls = 0;
+        var info = await ApimLocalDiscovery.InfoAsync(_ => ++calls < 3
+            ? throw new TaskCanceledException("The request timed out.", new TimeoutException())
+            : Task.FromResult<(bool, int, JsonElement?)>((true, 200, JsonSerializer.SerializeToElement(new { processId = 7 }))),
+            NullLogger.Instance, TestContext.Current.CancellationToken);
+        Assert.Equal(3, calls);
+        Assert.Equal(7, info.GetProperty("processId").GetInt32());
+    }
+
+    [Fact]
+    public async Task Stops_asking_when_the_gateway_stops()
+        => await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ApimLocalDiscovery.InfoAsync(
+            token => Task.FromCanceled<(bool, int, JsonElement?)>(token), NullLogger.Instance, new CancellationToken(canceled: true)));
 
     [Fact]
     public void A_stopped_gateway_isnt_written()

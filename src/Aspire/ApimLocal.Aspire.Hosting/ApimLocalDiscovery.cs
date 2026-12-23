@@ -82,28 +82,38 @@ internal static class ApimLocalDiscovery
         if (DiscoveryFile.PathFor(gateway.Settings.ArtifactsPath) is not { } file) return;
         try
         {
-            while (true)
-            {
-                try
-                {
-                    var info = await ApimLocalCommands.SendAsync(gateway, HttpMethod.Get, GatewayContract.Endpoints.Info, body: null, cancellationToken);
-                    if (info is { Ok: true, Body: { } body })
-                    {
-                        // The gateway reports its own process ID, because "dotnet run" and the tool start it as a child process.
-                        var processId = body.TryGetProperty("processId", out var id) && id.TryGetInt32(out var value) ? value : (int?)null;
-                        DiscoveryFile.Upsert(file, await EntryAsync(gateway, processId, containerId, cancellationToken), cancellationToken);
-                        return;
-                    }
-                }
-                catch (HttpRequestException) { }
-                await Task.Delay(RetryDelay, cancellationToken);
-            }
+            var info = await InfoAsync(
+                token => ApimLocalCommands.SendAsync(gateway, HttpMethod.Get, GatewayContract.Endpoints.Info, body: null, token), logger, cancellationToken);
+            // The gateway reports its own process ID, because "dotnet run" and the tool start it as a child process.
+            var processId = info.TryGetProperty("processId", out var id) && id.TryGetInt32(out var value) ? value : (int?)null;
+            DiscoveryFile.Upsert(file, await EntryAsync(gateway, processId, containerId, cancellationToken), cancellationToken);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
             // The gateway works without the file; only attaching from an editor needs it.
             logger.LogWarning(exception, "Couldn't write {File}, so editors can't find this gateway.", file);
+        }
+    }
+
+    /// <summary>Asks for the gateway's info until it answers. A request that times out is tried again, and logged once.</summary>
+    internal static async Task<JsonElement> InfoAsync(
+        Func<CancellationToken, Task<(bool Ok, int Status, JsonElement? Body)>> send, ILogger logger, CancellationToken cancellationToken)
+    {
+        var warned = false;
+        while (true)
+        {
+            try
+            {
+                if (await send(cancellationToken) is { Ok: true, Body: { } body }) return body;
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException exception) when (exception.InnerException is TimeoutException)
+            {
+                if (!warned) logger.LogWarning("The gateway is running but isn't answering, so editors can't find it yet. Still trying.");
+                warned = true;
+            }
+            await Task.Delay(RetryDelay, cancellationToken);
         }
     }
 
@@ -154,13 +164,14 @@ internal sealed record DiscoveryEntry
     public required int AppHostProcessId { get; init; }
 }
 
-/// <summary>Reads and writes <c>.apim-local/aspire.json</c>, which several gateways can share.</summary>
+/// <summary>Reads and writes <c>.apim-local/aspire.json</c>, which several gateways and AppHosts can share.</summary>
 internal static class DiscoveryFile
 {
     /// <summary>Increase this only for changes that break readers, such as a removed or renamed field.</summary>
     internal const int Version = 1;
 
     private static readonly Lock Gate = new();
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -181,6 +192,7 @@ internal static class DiscoveryFile
     {
         lock (Gate)
         {
+            using var held = Hold(file);
             // The gateway may have stopped while this waited; its removal must win.
             cancellationToken.ThrowIfCancellationRequested();
             var entries = Read(file).Where(e => !Same(e, entry.Name, entry.AppHostProcessId) && IsRunning(e.AppHostProcessId)).Append(entry).ToList();
@@ -193,6 +205,7 @@ internal static class DiscoveryFile
         lock (Gate)
         {
             if (!File.Exists(file)) return;
+            using var held = Hold(file);
             var entries = Read(file).Where(e => !Same(e, name, appHostProcessId) && IsRunning(e.AppHostProcessId)).ToList();
             if (entries.Count == 0) File.Delete(file);
             else Write(file, entries);
@@ -205,10 +218,26 @@ internal static class DiscoveryFile
         catch (Exception exception) when (exception is JsonException or FileNotFoundException or DirectoryNotFoundException) { return []; }
     }
 
+    /// <summary>
+    /// Keeps other AppHosts from changing the file between this one's read and write. The lock file stays behind,
+    /// because deleting it could let two AppHosts hold different locks. The system releases the lock if this process ends.
+    /// </summary>
+    private static FileStream Hold(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            try { return new FileStream(LockFor(file), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (waited.Elapsed < LockTimeout) { Thread.Sleep(20); }
+        }
+    }
+
+    internal static string LockFor(string file) => Path.ChangeExtension(file, ".lock");
+
     private static void Write(string file, List<DiscoveryEntry> entries)
     {
         var folder = Path.GetDirectoryName(file)!;
-        Directory.CreateDirectory(folder);
         // The file holds a management key, so keep the folder out of git even where the repository doesn't ignore it.
         var ignore = Path.Combine(folder, ".gitignore");
         if (!File.Exists(ignore)) File.WriteAllText(ignore, "*\n");

@@ -1,10 +1,10 @@
 import * as vscode from "vscode";
 import * as fs from "fs";
 import { AspireGateways } from "./aspire";
-import { AspireGateway, sameGateway } from "./core/aspire";
+import { AspireGateway, gatewaysOn, sameGateway } from "./core/aspire";
 import { GatewayClient, GatewayConfig, GatewayHttpError, GatewayInfo, errorCount } from "./core/client";
 import { RequestSummary } from "./core/requests";
-import { findArtifactsFolder } from "./core/settings";
+import { findArtifactsFolder, resolvePath } from "./core/settings";
 import { probe } from "./core/detect";
 import { EventStream } from "./core/events";
 import { GatewayNotFoundError } from "./core/commands";
@@ -54,7 +54,7 @@ export class GatewayController implements vscode.Disposable {
   /** The attached gateway's entry, when an Aspire AppHost started it. */
   private aspire?: AspireGateway;
 
-  /** Gateways that an Aspire AppHost is running on this workspace's artifacts. */
+  /** Gateways that an Aspire AppHost is running on any artifacts in this workspace. */
   readonly aspireGateways = new AspireGateways();
 
   /** The gateway's configuration, as of the last load or reload. */
@@ -252,13 +252,21 @@ export class GatewayController implements vscode.Disposable {
     if (!gateway) {
       if (!this.aspireGateways.current.length) {
         void vscode.window.showInformationMessage(
-          "No Aspire AppHost is running a gateway on this workspace's artifacts. Start the AppHost, and open the folder that has both the AppHost and the artifacts.");
+          "No Aspire AppHost is running a gateway on artifacts in this workspace. Start the AppHost, and open the folder that has both the AppHost and the artifacts.");
       }
       return;
     }
     if (this.state.status === "running") await this.stop();
     this.settings = undefined;
     await this.run(new AttachRunner(gateway.url, gateway.managementKey, gateway), false, gateway);
+  }
+
+  /** The Aspire gateways on the artifacts that this extension would start a gateway with. */
+  ownAspireGateways(): AspireGateway[] {
+    const folder = this.workspaceFolder()?.uri.fsPath;
+    if (!folder) return this.aspireGateways.current;
+    const artifacts = resolvePath(this.readSettings()?.artifactsPath ?? "", folder) || findArtifactsFolder(folder);
+    return gatewaysOn(this.aspireGateways.current, artifacts);
   }
 
   async forgetAttachKey(): Promise<void> {

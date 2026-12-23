@@ -1,5 +1,8 @@
 import * as assert from "assert";
-import { isLoopback, parseAspireFile, sameGateway } from "../../core/aspire";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { gatewaysOn, isLoopback, parseAspireFile, sameGateway } from "../../core/aspire";
 
 const container = "711b90d1a788071fef4e26aac0ab9df82f01d81cd2d563e2ae0cdbabd905132b";
 const entry = { name: "apim", url: "http://localhost:5000/", managementKey: "key", mode: "container", containerId: container, artifactsPath: "/src/artifacts", appHostProcessId: 1 };
@@ -30,6 +33,22 @@ describe("aspire.json", () => {
 
   it("drops a container ID that isn't an ID, because it goes on a command line", () => {
     assert.strictEqual(parseAspireFile(file({ ...entry, containerId: "--privileged" }))[0].containerId, undefined);
+  });
+
+  it("finds the gateways on one artifacts folder, however its path is written", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "apim-local-aspire-"));
+    try {
+      for (const name of ["orders", "billing"]) fs.mkdirSync(path.join(root, name));
+      fs.symlinkSync(path.join(root, "orders"), path.join(root, "link"), "junction");
+      const gateways = ["orders", "billing"].flatMap(name => parseAspireFile(file({ ...entry, name, artifactsPath: path.join(root, name) })));
+      const names = (folder?: string) => gatewaysOn(gateways, folder).map(g => g.name);
+      assert.deepStrictEqual(names(path.join(root, "orders") + path.sep), ["orders"]);
+      assert.deepStrictEqual(names(path.join(root, "link")), ["orders"]);
+      assert.deepStrictEqual(names(path.join(root, "other")), []);
+      assert.deepStrictEqual(names(undefined), ["orders", "billing"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("tells a restarted gateway from the one before it", () => {

@@ -117,7 +117,8 @@ block line by line in the policy file itself.
   breakpoints bind exactly as they do locally. `vsdbg`'s license allows it only with Microsoft's builds of
   Visual Studio Code, so Docker debugging isn't available in other builds; use local mode there.
 - **Aspire:** If an Aspire AppHost is running a gateway on the workspace's artifacts, the command attaches
-  to that gateway instead of starting another.
+  to that gateway instead of starting another. If the AppHost runs other artifacts in the workspace, select
+  **Attach to Aspire** first.
 - **Hot reload:** Save a policy while debugging, and the gateway reloads it. Your breakpoints bind to
   the new code in the same debug session.
 - **Stop:** Stopping the gateway ends the debug session. Ending the debug session leaves the gateway

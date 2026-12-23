@@ -204,6 +204,19 @@ suite("APIM Local", function () {
       assert.ok((api.controller.config?.apis ?? []).length > 0, "the views have the gateway's configuration");
     });
 
+    test("Debug Gateway doesn't choose a gateway on other artifacts", async () => {
+      const config = () => vscode.workspace.getConfiguration("apimLocal");
+      const saved = config().inspect("artifactsPath")?.workspaceValue;
+      try {
+        await config().update("artifactsPath", artifacts(), vscode.ConfigurationTarget.Workspace);
+        assert.deepStrictEqual(api.controller.ownAspireGateways().map(g => g.url), [url]);
+        await config().update("artifactsPath", root(), vscode.ConfigurationTarget.Workspace);
+        assert.deepStrictEqual(api.controller.ownAspireGateways(), []);
+      } finally {
+        await config().update("artifactsPath", saved, vscode.ConfigurationTarget.Workspace);
+      }
+    });
+
     test("restart attaches again", async () => {
       await vscode.commands.executeCommand("apimLocal.restart");
       assert.strictEqual((await waitForStatus("running")).aspire, "apim");

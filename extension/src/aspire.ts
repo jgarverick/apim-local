@@ -52,10 +52,10 @@ export class AspireGateways implements vscode.Disposable {
   }
 
   /** The gateway to attach to: the only one, or the one you pick. */
-  async pick(): Promise<AspireGateway | undefined> {
-    if (this.current.length <= 1) return this.current[0];
+  async pick(gateways = this.current): Promise<AspireGateway | undefined> {
+    if (gateways.length <= 1) return gateways[0];
     const pick = await vscode.window.showQuickPick(
-      this.current.map(gateway => ({ label: gateway.name, description: gateway.url, detail: gateway.artifactsPath, gateway })),
+      gateways.map(gateway => ({ label: gateway.name, description: gateway.url, detail: gateway.artifactsPath, gateway })),
       { title: "Attach to Aspire", placeHolder: "Choose a gateway" });
     return pick?.gateway;
   }

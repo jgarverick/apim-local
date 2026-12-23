@@ -64,7 +64,12 @@ export class GatewayDebugger implements vscode.Disposable {
     }
     if (this.controller.current.status !== "running") {
       // A gateway Aspire is already running on these artifacts is the one to debug, not a second one.
-      if (this.controller.aspireGateways.current.length) await this.controller.attachAspire();
+      const aspire = this.controller.ownAspireGateways();
+      if (aspire.length) {
+        const gateway = await this.controller.aspireGateways.pick(aspire);
+        if (!gateway) return "not-running";
+        await this.controller.attachAspire(gateway);
+      }
       else await this.controller.start();
       if (!this.controller.gateway) return "not-running";
     }
