@@ -1,7 +1,7 @@
 name: Release
 
 # Runs for a version tag (for example, v1.0.0) and publishes, all at that version:
-# - the .NET tool to NuGet
+# - the .NET tool and the Aspire packages to NuGet
 # - a multi-architecture image to ghcr.io/jgarverick/apim-local
 # - the VS Code extension to the Visual Studio Marketplace and Open VSX
 # - a GitHub release with the .nupkg and .vsix attached
@@ -114,11 +114,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       # The tool and the Aspire hosting package ship together at one version, and the hosting package runs
-      # the image tagged with that version.
+      # the image tagged with that version. The Azure API Management bridge adds -preview to it.
       - name: Pack
         run: |
           dotnet pack src/ApimLocal.Gateway/ApimLocal.Gateway.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }}
           dotnet pack src/Aspire/ApimLocal.Aspire.Hosting/ApimLocal.Aspire.Hosting.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }} -p:ApimLocalTaggedBuild=${{ needs.version.outputs.publish }}
+          dotnet pack src/Aspire/ApimLocal.Aspire.Hosting.AzureApiManagement/ApimLocal.Aspire.Hosting.AzureApiManagement.csproj -c Release -o out -p:MinVerVersionOverride=${{ needs.version.outputs.version }} -p:ApimLocalTaggedBuild=${{ needs.version.outputs.publish }}
           ls out
       - name: Smoke-test the installed tool
         run: |

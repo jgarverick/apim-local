@@ -1,0 +1,59 @@
+name: Azure APIM preview
+
+# Tests the Azure API Management bridge on the newest version of Microsoft's integration, which is in preview
+# and can change in any release. A failure opens an issue instead of failing pull requests: those test the
+# version the bridge pins, in ci.yml.
+on:
+  schedule:
+    - cron: "17 13 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: azure-apim-preview
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write # Opens or comments on the issue.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # MinVer reads the tags
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Find the newest version
+        id: newest
+        run: bash scripts/newest-azure-apim-preview.sh | tee -a "$GITHUB_OUTPUT"
+      - name: Test the bridge on it
+        env:
+          VERSION: ${{ steps.newest.outputs.version }}
+          ASPIRE: ${{ steps.newest.outputs.aspire }}
+        run: >-
+          dotnet test --project tests/ApimLocal.Aspire.Hosting.AzureApiManagement.Tests --configuration Release
+          --output Detailed --hangdump --hangdump-timeout 15m --results-directory test-results
+          "-p:AzureApiManagementVersion=$VERSION" "-p:BridgeAspireVersion=$ASPIRE"
+      - name: Open an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.newest.outputs.version || 'unknown' }}
+          TITLE: The Azure API Management bridge fails on Microsoft's newest preview
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The weekly check failed with \`Aspire.Hosting.Azure.ApiManagement\` \`$VERSION\`. See [the run]($RUN_URL).
+
+          The published bridge still builds against the version it pins, but an AppHost that updates to this one may not work. To fix it, update \`AzureApiManagementVersion\` in the bridge's project, and \`BridgeAspireVersion\` in its sample and tests."
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label aspire --limit 200 --json number,title |
+            jq -r --arg title "$TITLE" 'map(select(.title == $title)) | first | .number // empty')
+          if [ -z "$number" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label aspire --label automation --body "$body"
+          elif ! gh issue view "$number" --repo "$GITHUB_REPOSITORY" --json body,comments --jq '.body, .comments[].body' | grep -qF "\`$VERSION\`"; then
+            # Say so once for each version, not every week.
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi

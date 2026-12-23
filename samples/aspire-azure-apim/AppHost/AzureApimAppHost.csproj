@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <UserSecretsId>apim-local-azure-apim-sample</UserSecretsId>
+    <!-- The weekly preview check sets these to the versions that Microsoft's newest preview needs. -->
+    <BridgeAspireVersion Condition="'$(BridgeAspireVersion)' == ''">17.0.2</BridgeAspireVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="$(BridgeAspireVersion)" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="$(BridgeAspireVersion)" />
+    <PackageReference Include="Aspire.Hosting.Azure.AppContainers" Version="$(BridgeAspireVersion)" />
+    <!-- In your own AppHost: <PackageReference Include="ApimLocal.Aspire.Hosting.AzureApiManagement" Version="..." /> -->
+    <ProjectReference Include="..\..\..\src\Aspire\ApimLocal.Aspire.Hosting.AzureApiManagement\ApimLocal.Aspire.Hosting.AzureApiManagement.csproj" />
+  </ItemGroup>
+
+</Project>

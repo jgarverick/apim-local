@@ -1,0 +1,19 @@
+<policies>
+  <inbound>
+    <base />
+    <choose>
+      <when condition="@(!int.TryParse(context.Request.MatchedParameters[&quot;id&quot;], out var id) || id &lt; 1)">
+        <return-response>
+          <set-status code="400" reason="Bad Request" />
+          <set-body>The item ID must be a positive number.</set-body>
+        </return-response>
+      </when>
+    </choose>
+  </inbound>
+  <backend><base /></backend>
+  <outbound>
+    <base />
+    <set-header name="x-served-by" exists-action="override"><value>{{served-by}}</value></set-header>
+  </outbound>
+  <on-error><base /></on-error>
+</policies>

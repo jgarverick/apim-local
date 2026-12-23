@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- These tests run on the preview of Microsoft's integration that the bridge pins. The weekly preview check
+       runs them on the newest one: see .github/workflows/azure-apim-preview.yml. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ApimLocal.AzureApiManagement.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);AZPROVISION001</NoWarn>
+    <BridgeAspireVersion Condition="'$(BridgeAspireVersion)' == ''">17.0.2</BridgeAspireVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Testing" Version="$(BridgeAspireVersion)" />
+    <PackageReference Include="Aspire.Hosting.Azure.KeyVault" Version="$(BridgeAspireVersion)" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aspire\ApimLocal.Aspire.Hosting.AzureApiManagement\ApimLocal.Aspire.Hosting.AzureApiManagement.csproj" />
+    <ProjectReference Include="..\..\samples\aspire-azure-apim\AppHost\AzureApimAppHost.csproj" />
+  </ItemGroup>
+
+</Project>

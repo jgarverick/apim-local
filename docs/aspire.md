@@ -78,6 +78,86 @@ Secret parameters reach the gateway only through its environment. The AppHost ne
 file. The one key it does write is the management key it generates, so that
 [VS Code can attach](#attach-and-debug-from-vs-code).
 
+## Run a modeled API Management service
+
+If you model API Management in the AppHost with Microsoft's
+[`Aspire.Hosting.Azure.ApiManagement`](https://www.nuget.org/packages/Aspire.Hosting.Azure.ApiManagement)
+instead of deploying APIOps artifacts, use the `ApimLocal.Aspire.Hosting.AzureApiManagement` package. Microsoft's
+integration leaves the service out of `aspire run`; with `RunAsApimLocal`, the same model runs on
+apim-local. `aspire publish` and `aspire deploy` give the same result with or without it.
+
+The package is a preview for as long as Microsoft's integration is, and needs Aspire 17.0.2 or later.
+
+1. Add the package to your AppHost:
+
+   ```bash
+   dotnet add package ApimLocal.Aspire.Hosting.AzureApiManagement --prerelease
+   ```
+
+1. Call `RunAsApimLocal` on the service:
+
+   ```csharp
+   var apim = builder.AddAzureApiManagement("apim", new()
+   {
+       PublisherEmail = "api-owners@example.com",
+       PublisherName = "Contoso APIs",
+   }).RunAsApimLocal();
+
+   var api = apim.AddApi("catalog-api", catalog, "catalog")
+       .WithInboundPolicy(File.ReadAllText("policies/catalog-inbound.xml"));
+
+   apim.AddProduct("starter", "Starter").WithApi(api).AddSubscription("storefront", "Storefront");
+   ```
+
+`RunAsApimLocalTool` and `RunAsApimLocalProject` run the gateway as the .NET tool or a local project. For a
+complete example, see [`samples/aspire-azure-apim`](../samples/aspire-azure-apim).
+
+When the AppHost starts, the package writes the model as APIOps artifacts under the AppHost's
+`obj/apim-local/<name>`, and runs the gateway on them. APIs that target an Aspire resource go to its local
+endpoint. After you change the model or a policy, restart the AppHost.
+
+### Set keys and secrets
+
+| In the model | Locally |
+| --- | --- |
+| A subscription | Its key is the parameter `<service>-<subscription>-key`, such as `apim-storefront-key`. Without a value, Aspire generates one and keeps it in the AppHost's user secrets. |
+| A secret named value | The same Aspire parameter that the model uses |
+| A Key Vault named value | The parameter `<service>-<named value>`, such as `apim-shared-secret`. Aspire asks for it when it's missing. |
+
+In a parameter's name, each run of characters other than letters and digits becomes a hyphen.
+
+To set these yourself, or to let another service call the gateway, configure the gateway in the callback.
+It runs only during `aspire run`, and what it sets wins over the model:
+
+```csharp
+apim.RunAsApimLocal(gateway =>
+{
+    gateway.WithSubscription("storefront", key);
+    storefront.WithReference(gateway, subscription: "storefront");
+});
+```
+
+### What runs differently from Azure
+
+The gateway's log in the dashboard has a warning for each of these that your model uses:
+
+- **Backend pools:** every request goes to the preferred member. apim-local doesn't balance load.
+- **Circuit breakers:** they never open.
+- **Managed identities:** `authentication-managed-identity` is skipped, and a value that exists only in Azure,
+  such as the identity's client ID, is `azure-only` in the policy.
+- **OpenAPI endpoints:** the gateway waits up to a minute for the service, and then downloads the document.
+  To get a newer document, restart the gateway.
+
+Application Insights diagnostics, custom domains, and networking apply only in Azure.
+
+### Debug a modeled policy
+
+[Attach from VS Code](#attach-and-debug-from-vs-code), and set breakpoints in the generated `policy.xml` files
+under `obj/apim-local/<name>`. Microsoft's integration keeps a policy's XML but not the file it came from, so
+breakpoints in your own file don't bind.
+
+The [`apim-local-validate`](#validate-before-you-deploy) step doesn't check a modeled service yet.
+
 ## In the dashboard
 
 The gateway appears as one resource:
@@ -154,7 +234,7 @@ Aspire still marks the pipeline API as experimental (`ASPIREPIPELINES001`). If a
 release changes it, the package drops the step instead of failing, and the gateway still runs.
 
 The gateway itself is never published or deployed: `aspire publish` and `aspire deploy` leave it out.
-APIOps deploys API Management from the same artifacts.
+With `AddApimLocal`, APIOps deploys API Management from the same artifacts.
 
 ## TypeScript AppHosts
 

@@ -21,7 +21,7 @@ You can also push a tag yourself, such as `v1.1.0` or a pre-release.
 The `Release` workflow builds everything at the tag's version and checks that the tool and the image
 report it. Once every part builds, it publishes:
 
-- The .NET tool to NuGet
+- The .NET tool and the Aspire packages to NuGet
 - The image to GitHub Container Registry, tagged with the version and `latest`
 - The VS Code extension to the Visual Studio Marketplace and Open VSX
 - A GitHub release with the `.nupkg` and `.vsix` attached
@@ -45,6 +45,8 @@ prefix:
   the extension through `npm version`. The extension uses only the `major.minor.patch` part of that
   version for its npm package version and `.vsix` filename; the tool and image keep MinVer's full
   prerelease version. For a tag, the workflow fails if MinVer's version doesn't match the tag.
+- **For the Azure API Management bridge:** `ApimLocal.Aspire.Hosting.AzureApiManagement` adds `-preview` to a release's
+  version, such as `1.4.0-preview`, while Microsoft's integration is in preview. A target in its project does this.
 - **In a container build:** the build context has no git history, so `docker build` without a
   `VERSION` argument gets `0.0.0-local`.
 
