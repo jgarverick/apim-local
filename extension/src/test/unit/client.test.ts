@@ -147,3 +147,20 @@ describe("redirects", () => {
     }
   });
 });
+
+describe("setPolicyDisabled", () => {
+  it("replaces the whole list on a gateway that can't change one policy", async () => {
+    let disabled = ["cors"];
+    const s = await serve((req, res) => {
+      if (req.url !== "/_local/api/toggles") { res.writeHead(404); res.end(); return; }
+      if (req.method === "GET") { res.end(JSON.stringify({ disabled })); return; }
+      let body = "";
+      req.on("data", d => { body += d; }).on("end", () => { disabled = JSON.parse(body).disabled; res.end(JSON.stringify({ disabled })); });
+    });
+    try {
+      const client = new GatewayClient(s.url);
+      assert.deepStrictEqual(await client.setPolicyDisabled("validate-jwt", true), ["cors", "validate-jwt"]);
+      assert.deepStrictEqual(await client.setPolicyDisabled("cors", false), ["validate-jwt"]);
+    } finally { await s.close(); }
+  });
+});

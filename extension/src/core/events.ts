@@ -60,6 +60,7 @@ export class EventStream {
       try {
         const res = await fetch(this.url, {
           headers: { ...this.headers, Accept: "text/event-stream" },
+          // The key goes only to the address it was given for, so a redirect is an error.
           redirect: "error",
           signal: this.abort.signal,
         });

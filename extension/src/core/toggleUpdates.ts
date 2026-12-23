@@ -11,8 +11,7 @@ export class PolicyToggleUpdates {
   update(client: ToggleClient, changes: Iterable<readonly [string, boolean]>): Promise<string[]> {
     const requested = [...changes];
     const apply = async () => {
-      for (const [name, checked] of requested)
-        await client.setPolicyDisabled(name, !checked);
+      for (const [name, checked] of requested) await client.setPolicyDisabled(name, !checked);
       return client.toggles();
     };
     return this.enqueue(apply);

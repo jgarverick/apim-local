@@ -19,6 +19,7 @@ export async function probe(baseUrl: string, key?: string, timeoutMs = 1500): Pr
   try {
     res = await fetch(baseUrl.replace(/\/+$/, "") + "/_local/api/info", {
       headers: key ? { [KEY_HEADER]: key } : {},
+      // The key goes only to the address it was given for, so a redirect is an error.
       redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
