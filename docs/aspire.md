@@ -4,7 +4,7 @@ The `ApimLocal.Aspire.Hosting` package adds the apim-local gateway to an Aspire 
 runs your APIOps artifacts, its backends point at the services Aspire runs, and its traces, metrics,
 and logs show in the Aspire dashboard next to theirs.
 
-The package works with AppHosts on Aspire 13.6 and later, including Aspire 17, in C# and TypeScript.
+The package works with AppHosts that target .NET 10, on Aspire 13.6 and later, including Aspire 17, in C# and TypeScript.
 
 ## Add the gateway
 

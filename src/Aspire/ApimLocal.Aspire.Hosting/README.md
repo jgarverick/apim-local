@@ -6,7 +6,7 @@ and sends its traces, metrics, and logs to the Aspire dashboard.
 
 ## Get started
 
-Add the package to your AppHost:
+The package needs an AppHost that targets .NET 10, on Aspire 13.6 or later. Add the package to your AppHost:
 
 ```bash
 dotnet add package ApimLocal.Aspire.Hosting
