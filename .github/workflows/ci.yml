@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # MinVer reads the tags
       - uses: actions/setup-dotnet@v4
@@ -65,7 +65,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # MinVer reads the tags
       - uses: actions/setup-dotnet@v4
@@ -102,7 +102,7 @@ jobs:
     env:
       APIM_LOCAL_GATEWAY: ${{ github.workspace }}/src/ApimLocal.Gateway/bin/Debug/net10.0/ApimLocal.Gateway.dll
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # MinVer reads the tags
       - uses: actions/setup-dotnet@v4
