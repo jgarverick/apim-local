@@ -6,6 +6,7 @@
   finds the gateway and its key through `.apim-local/aspire.json`, and disconnects when Aspire stops it.
 - Debug policy expressions in a gateway that Aspire runs, as a process or in a container.
 - Refuse redirects from a gateway, so its management key goes only to the address you attached to.
+- Fix **Copy Key** doing nothing when you select it just after the gateway starts.
 
 ## 1.0.0
 
