@@ -78,6 +78,11 @@ jobs:
         run: >-
           dotnet test --project tests/ApimLocal.Aspire.Hosting.Tests --configuration Release
           --output Detailed --hangdump --hangdump-timeout 15m --results-directory test-results
+      # On the preview of Microsoft's integration that the bridge pins. azure-apim-preview.yml tests the newest.
+      - name: Azure API Management bridge tests
+        run: >-
+          dotnet test --project tests/ApimLocal.Aspire.Hosting.AzureApiManagement.Tests --configuration Release
+          --output Detailed --hangdump --hangdump-timeout 15m --results-directory test-results
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4

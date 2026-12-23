@@ -1,0 +1,3 @@
+<set-header name="x-apim-subscription" exists-action="override">
+  <value>@(context.Subscription?.Name ?? "")</value>
+</set-header>

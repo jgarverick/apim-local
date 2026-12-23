@@ -1,0 +1,1 @@
+<rate-limit calls="100" renewal-period="60" />

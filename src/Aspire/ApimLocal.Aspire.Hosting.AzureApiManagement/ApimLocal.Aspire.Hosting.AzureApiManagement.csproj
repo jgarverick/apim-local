@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The bridge from Microsoft's API Management integration to apim-local. It needs the Aspire version that
+       integration needs, so it's a separate package, and a prerelease for as long as theirs is. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Aspire.Hosting</RootNamespace>
+    <!-- Azure.Provisioning.ApiManagement marks its types as experimental. -->
+    <NoWarn>$(NoWarn);AZPROVISION001</NoWarn>
+
+    <PackageId>ApimLocal.Aspire.Hosting.AzureApiManagement</PackageId>
+    <Title>apim-local for Aspire's Azure API Management integration</Title>
+    <Description>Runs the API Management service you model with Aspire.Hosting.Azure.ApiManagement on the apim-local gateway during aspire run, and leaves publish and deploy unchanged.</Description>
+    <Authors>Josh Garverick</Authors>
+    <PackageTags>aspire;integration;hosting;azure;apim;api-management</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/jgarverick/apim-local</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/jgarverick/apim-local</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+
+  <!-- The weekly preview check sets AzureApiManagementVersion to Microsoft's newest preview. -->
+  <PropertyGroup>
+    <AzureApiManagementVersion Condition="'$(AzureApiManagementVersion)' == ''">17.0.2-preview.1.26615.6</AzureApiManagementVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Azure.ApiManagement" Version="$(AzureApiManagementVersion)" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+    <ProjectReference Include="..\ApimLocal.Aspire.Hosting\ApimLocal.Aspire.Hosting.csproj" />
+  </ItemGroup>
+
+  <!-- On a release tag, MinVer's version is the tag's, such as 1.4.0, and this package becomes 1.4.0-preview.
+       Remove this when Microsoft's integration is stable. -->
+  <Target Name="AddPreviewSuffix" AfterTargets="MinVer">
+    <PropertyGroup Condition="'$(PackageVersion)' != '' and !$(PackageVersion.Contains('-'))">
+      <PackageVersion>$(PackageVersion)-preview</PackageVersion>
+    </PropertyGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ApimLocal.Aspire.Hosting.AzureApiManagement.Tests" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\..\assets\apim-local-icon-128.png" Pack="true" PackagePath="\icon.png" Visible="false" />
+  </ItemGroup>
+
+</Project>

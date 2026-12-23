@@ -32,6 +32,7 @@ The Aspire hosting package's tests check the app model it builds, then run
 
 ```bash
 dotnet test --project tests/ApimLocal.Aspire.Hosting.Tests
+dotnet test --project tests/ApimLocal.Aspire.Hosting.AzureApiManagement.Tests
 bash scripts/test-aspire-typescript.sh   # the TypeScript AppHost; needs Node.js 22
 ```
 
