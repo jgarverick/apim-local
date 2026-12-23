@@ -34,11 +34,12 @@ function toGateway(entry: Record<string, unknown> | null): AspireGateway | undef
   const name = text("name");
   const url = text("url");
   const mode = text("mode");
-  if (!name || !url || !isLoopback(url) || (mode !== "container" && mode !== "tool" && mode !== "project")) return undefined;
+  const origin = url && loopbackOrigin(url);
+  if (!name || !origin || (mode !== "container" && mode !== "tool" && mode !== "project")) return undefined;
   // The ID goes on a docker command line, so it can only be an ID.
   const containerId = text("containerId");
   return {
-    name, url: url.replace(/\/+$/, ""), mode,
+    name, url: origin, mode,
     managementKey: text("managementKey"),
     processId: typeof entry?.processId === "number" ? entry.processId : undefined,
     containerId: containerId && /^[0-9a-f]{12,64}$/.test(containerId) ? containerId : undefined,
@@ -48,11 +49,19 @@ function toGateway(entry: Record<string, unknown> | null): AspireGateway | undef
 
 /** Aspire publishes gateways on this machine only, so any other address isn't one it wrote. */
 export function isLoopback(url: string): boolean {
+  return loopbackOrigin(url) !== undefined;
+}
+
+/** Returns the parsed origin only when the URL is a bare loopback origin. */
+function loopbackOrigin(url: string): string | undefined {
+  if (!/^https?:\/\/[^/?#\\]+\/?$/i.test(url)) return undefined;
   let parsed: URL;
-  try { parsed = new URL(url); } catch { return false; }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  try { parsed = new URL(url); } catch { return undefined; }
+  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+    parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) return undefined;
   const host = parsed.hostname.toLowerCase();
-  return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+  if (host !== "localhost" && !host.endsWith(".localhost") && host !== "[::1]" && !/^127(\.\d{1,3}){3}$/.test(host)) return undefined;
+  return parsed.origin;
 }
 
 export function readAspireFile(file: string): AspireGateway[] {

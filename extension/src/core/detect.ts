@@ -14,12 +14,13 @@ export type Probe =
  * Checks what answers at a base URL, so the extension can offer to attach to an existing gateway
  * instead of starting a second one, or pick another port when something else holds this one.
  */
-export async function probe(baseUrl: string, key?: string, timeoutMs = 1500): Promise<Probe> {
+export async function probe(baseUrl: string, key?: string, timeoutMs = 1500, rejectRedirects = false): Promise<Probe> {
   let res: Response;
   try {
     res = await fetch(baseUrl.replace(/\/+$/, "") + "/_local/api/info", {
       headers: key ? { [KEY_HEADER]: key } : {},
       signal: AbortSignal.timeout(timeoutMs),
+      redirect: rejectRedirects ? "manual" : "follow",
     });
   } catch (err) {
     const code = (err as { cause?: { code?: string } }).cause?.code;

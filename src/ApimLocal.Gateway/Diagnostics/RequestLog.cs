@@ -203,4 +203,13 @@ public sealed class RuntimeToggles
             foreach (var p in policies) _disabled.Add(p);
         }
     }
+
+    public void SetDisabled(string policy, bool disabled)
+    {
+        lock (_disabled)
+        {
+            if (disabled) _disabled.Add(policy);
+            else _disabled.Remove(policy);
+        }
+    }
 }

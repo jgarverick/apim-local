@@ -24,9 +24,6 @@ internal static partial class ApimLocalCommands
 
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(30) };
 
-    /// <summary>The gateway replaces its whole list of disabled policies at once, so toggles run one at a time.</summary>
-    private static readonly SemaphoreSlim ToggleLock = new(1, 1);
-
     private static void AddPrompting<T>(IResourceBuilder<T> builder) where T : IApimLocalResource
     {
         var gateway = builder.Resource;
@@ -143,20 +140,9 @@ internal static partial class ApimLocalCommands
         if (known.FirstOrDefault(p => string.Equals(p, requested, StringComparison.OrdinalIgnoreCase)) is not { } policy)
             return CommandResults.Failure($"No policy uses {requested}. The policies in use are {string.Join(", ", known)}.");
 
-        await ToggleLock.WaitAsync(context.CancellationToken);
-        try
-        {
-            var disabled = Strings(await GetAsync(gateway, GatewayContract.Endpoints.Toggles, context.CancellationToken), "disabled")
-                .Where(p => !string.Equals(p, policy, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (state == Off) disabled.Add(policy);
-
-            var response = await SendAsync(gateway, HttpMethod.Put, GatewayContract.Endpoints.Toggles, new { disabled }, context.CancellationToken);
-            return ToggleResult(response, policy, state, Strings(config, "disabledInSettings"));
-        }
-        finally
-        {
-            ToggleLock.Release();
-        }
+        var path = GatewayContract.Endpoints.TogglePolicy.Replace("{policy}", Uri.EscapeDataString(policy), StringComparison.Ordinal);
+        var response = await SendAsync(gateway, HttpMethod.Put, path, new { disabled = state == Off }, context.CancellationToken);
+        return ToggleResult(response, policy, state, Strings(config, "disabledInSettings"));
     }
 
     internal static ExecuteCommandResult ToggleResult((bool Ok, int Status, JsonElement? Body) response, string policy, string state, IReadOnlyList<string> disabledInSettings)
@@ -165,7 +151,10 @@ internal static partial class ApimLocalCommands
         if (state == On && disabledInSettings.Contains(policy, StringComparer.OrdinalIgnoreCase))
             return CommandResults.Failure($"{policy} is still off, because the local settings file turns it off.");
 
-        var off = response.Body is { } body ? Strings(body, "disabled") : [];
+        var off = (response.Body is { } body ? Strings(body, "disabled") : [])
+            .Concat(disabledInSettings)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         return CommandResults.Success($"{policy} is {state}. {(off.Count > 0 ? $"Turned off now: {string.Join(", ", off)}." : "No policies are turned off.")}");
     }
 

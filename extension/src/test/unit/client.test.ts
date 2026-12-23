@@ -42,6 +42,63 @@ describe("GatewayClient", () => {
       await s.close();
     }
   });
+
+  it("updates one policy through the atomic toggle endpoint", async () => {
+    let received: unknown;
+    const s = await serve((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", chunk => chunks.push(Buffer.from(chunk)));
+      req.on("end", () => {
+        received = { method: req.method, url: req.url, body: JSON.parse(Buffer.concat(chunks).toString()) };
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end('{"disabled":["rate limit"]}');
+      });
+    });
+    try {
+      assert.deepStrictEqual(await new GatewayClient(s.url).setPolicyDisabled("rate limit", true), ["rate limit"]);
+      assert.deepStrictEqual(received, { method: "PUT", url: "/_local/api/toggles/rate%20limit", body: { disabled: true } });
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("follows redirects for non-Aspire connections", async () => {
+    let redirected = 0;
+    const s = await serve((req, res) => {
+      if (req.url === "/_local/api/info") {
+        res.writeHead(302, { Location: "/info" });
+        res.end();
+      } else {
+        redirected++;
+        res.end(JSON.stringify({ name: "apim-local", apiVersion: 1 }));
+      }
+    });
+    try {
+      assert.strictEqual((await new GatewayClient(s.url).info()).apiVersion, 1);
+      assert.strictEqual(redirected, 1);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("rejects redirects for Aspire connections", async () => {
+    let redirected = 0;
+    const s = await serve((req, res) => {
+      if (req.url === "/_local/api/info") {
+        res.writeHead(302, { Location: "/info" });
+        res.end();
+      } else {
+        redirected++;
+        res.end(JSON.stringify({ name: "apim-local", apiVersion: 1 }));
+      }
+    });
+    try {
+      await assert.rejects(new GatewayClient(s.url, undefined, 1000, true).info(), /Couldn't reach the gateway/);
+      assert.strictEqual(redirected, 0);
+    } finally {
+      await s.close();
+    }
+  });
 });
 
 describe("errorCount", () => {
@@ -85,6 +142,24 @@ describe("probe", () => {
       assert.deepStrictEqual(await probe(s.url), { kind: "other", status: 404 });
     } finally {
       await s.close();
+    }
+  });
+
+  it("does not follow redirects when checking an Aspire gateway", async () => {
+    let received = false;
+    const target = await serve((_req, res) => {
+      received = true;
+      res.end(JSON.stringify({ name: "apim-local" }));
+    });
+    const source = await serve((_req, res) => { res.writeHead(302, { Location: target.url }); res.end(); });
+    try {
+      assert.deepStrictEqual(await probe(source.url, "secret", 1500, true), { kind: "other", status: 302 });
+      assert.strictEqual(received, false);
+      assert.strictEqual((await probe(source.url)).kind, "gateway");
+      assert.strictEqual(received, true);
+    } finally {
+      await source.close();
+      await target.close();
     }
   });
 

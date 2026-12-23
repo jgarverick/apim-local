@@ -33,6 +33,7 @@ export class EventStream {
     private readonly headers: Record<string, string>,
     private readonly handlers: EventStreamHandlers,
     private readonly backoff: BackoffOptions = DEFAULT_BACKOFF,
+    private readonly rejectRedirects = false,
   ) {}
 
   /** Starts reading. Returns at once; events arrive through the handlers. */
@@ -61,6 +62,7 @@ export class EventStream {
         const res = await fetch(this.url, {
           headers: { ...this.headers, Accept: "text/event-stream" },
           signal: this.abort.signal,
+          redirect: this.rejectRedirects ? "error" : "follow",
         });
         if (!res.ok || !res.body) throw new Error(`The event stream returned ${res.status}.`);
         this.attempt = 0;

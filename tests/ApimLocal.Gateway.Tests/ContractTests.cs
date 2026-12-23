@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using ApimLocal.Configuration;
 using ApimLocal.Contract;
 using Microsoft.Extensions.Configuration;
@@ -77,5 +78,62 @@ public sealed class ContractTests
         reset.Headers.Add(GatewayContract.ManagementKeyHeader, key);
         var resetBody = JObject.Parse(await (await gateway.Client.SendAsync(reset, token)).Content.ReadAsStringAsync(token));
         Assert.NotNull(resetBody["reset"]);
+    }
+
+    [Fact]
+    public async Task Single_policy_toggles_preserve_bulk_api_and_return_current_state()
+    {
+        const string key = "toggle-key";
+        await using var gateway = new GatewayHost(settings: new Dictionary<string, string?> { ["Gateway:ManagementKey"] = key });
+        var token = TestContext.Current.CancellationToken;
+
+        var bulk = await SendAsync(gateway, HttpMethod.Put, GatewayContract.Endpoints.Toggles, new { disabled = new[] { "bulk-a", "bulk-b" } }, key, token);
+        Assert.Equal(HttpStatusCode.OK, bulk.StatusCode);
+        Assert.Equal(["bulk-a", "bulk-b"], bulk.Disabled);
+
+        var path = GatewayContract.Endpoints.TogglePolicy.Replace("{policy}", Uri.EscapeDataString("single-policy"), StringComparison.Ordinal);
+        var single = await SendAsync(gateway, HttpMethod.Put, path, new { disabled = true }, key, token);
+        Assert.Equal(HttpStatusCode.OK, single.StatusCode);
+        Assert.Equal(["bulk-a", "bulk-b", "single-policy"], single.Disabled);
+
+        var turnedOn = await SendAsync(gateway, HttpMethod.Put, path, new { disabled = false }, key, token);
+        Assert.Equal(HttpStatusCode.OK, turnedOn.StatusCode);
+        Assert.Equal(["bulk-a", "bulk-b"], turnedOn.Disabled);
+    }
+
+    [Fact]
+    public async Task Concurrent_bulk_and_single_policy_toggles_are_synchronized()
+    {
+        const string key = "toggle-concurrency-key";
+        await using var gateway = new GatewayHost(settings: new Dictionary<string, string?> { ["Gateway:ManagementKey"] = key });
+        var token = TestContext.Current.CancellationToken;
+        var singlePath = GatewayContract.Endpoints.TogglePolicy.Replace("{policy}", "single-policy", StringComparison.Ordinal);
+
+        var bulkWrites = Enumerable.Range(0, 25).Select(_ =>
+            SendAsync(gateway, HttpMethod.Put, GatewayContract.Endpoints.Toggles, new { disabled = new[] { "bulk-policy" } }, key, token));
+        var singleWrites = Enumerable.Range(0, 25).Select(_ =>
+            SendAsync(gateway, HttpMethod.Put, singlePath, new { disabled = true }, key, token));
+
+        var responses = await Task.WhenAll(bulkWrites.Concat(singleWrites));
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+
+        var final = await SendAsync(gateway, HttpMethod.Get, GatewayContract.Endpoints.Toggles, body: null, key, token);
+        Assert.True(
+            final.Disabled.SequenceEqual(["bulk-policy"]) ||
+            final.Disabled.SequenceEqual(["bulk-policy", "single-policy"]),
+            $"Concurrent updates produced an impossible state: {string.Join(", ", final.Disabled)}");
+    }
+
+    private static async Task<(HttpStatusCode StatusCode, string[] Disabled)> SendAsync(
+        GatewayHost gateway, HttpMethod method, string path, object? body, string key, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Add(GatewayContract.ManagementKeyHeader, key);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        using var response = await gateway.Client.SendAsync(request, token);
+        var disabled = response.Content.Headers.ContentType?.MediaType == "application/json"
+            ? JObject.Parse(await response.Content.ReadAsStringAsync(token))["disabled"]?.Values<string>().OfType<string>().ToArray() ?? []
+            : [];
+        return (response.StatusCode, disabled);
     }
 }

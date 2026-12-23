@@ -64,11 +64,37 @@ public sealed class DiscoveryFileTests : IDisposable
     }
 
     [Fact]
+    public async Task Remove_waits_for_a_publish_when_the_file_is_not_yet_visible()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+        Task remove;
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (new FileStream(DiscoveryFile.LockFor(File), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            remove = Task.Run(() =>
+            {
+                started.SetResult(true);
+                DiscoveryFile.Remove(File, "publishing", Environment.ProcessId);
+            }, TestContext.Current.CancellationToken);
+            await started.Task.WaitAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+            Assert.False(remove.IsCompleted);
+
+            System.IO.File.WriteAllText(File, JsonSerializer.Serialize(
+                new { Version = DiscoveryFile.Version, Gateways = new[] { Entry("publishing") } },
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        }
+
+        await remove;
+        Assert.False(System.IO.File.Exists(File));
+    }
+
+    [Fact]
     public async Task A_gateway_that_times_out_is_asked_again()
     {
         var calls = 0;
         var info = await ApimLocalDiscovery.InfoAsync(_ => ++calls < 3
-            ? throw new TaskCanceledException("The request timed out.", new TimeoutException())
+            ? throw new TaskCanceledException("The request timed out.")
             : Task.FromResult<(bool, int, JsonElement?)>((true, 200, JsonSerializer.SerializeToElement(new { processId = 7 }))),
             NullLogger.Instance, TestContext.Current.CancellationToken);
         Assert.Equal(3, calls);
@@ -88,10 +114,23 @@ public sealed class DiscoveryFileTests : IDisposable
     }
 
     [Fact]
-    public void Only_you_can_read_the_key_and_git_ignores_it()
+    public void Only_you_can_read_the_key_and_existing_gitignore_covers_discovery_files()
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+        var ignore = Path.Combine(Path.GetDirectoryName(File)!, ".gitignore");
+        System.IO.File.WriteAllText(ignore, "# keep existing rules\ncustom.txt\n");
+
         DiscoveryFile.Upsert(File, Entry("apim"));
-        Assert.Equal("*\n", System.IO.File.ReadAllText(Path.Combine(_root, ".apim-local", ".gitignore")));
+        DiscoveryFile.Upsert(File, Entry("apim"));
+        var rules = System.IO.File.ReadAllLines(ignore);
+        Assert.Contains("# keep existing rules", rules);
+        Assert.Contains("custom.txt", rules);
+        Assert.Contains("aspire.json", rules);
+        Assert.Contains("aspire.lock", rules);
+        Assert.Contains("aspire.json.*.tmp", rules);
+        Assert.Equal(1, rules.Count(rule => rule == "aspire.json"));
+        Assert.Equal(1, rules.Count(rule => rule == "aspire.lock"));
+        Assert.Equal(1, rules.Count(rule => rule == "aspire.json.*.tmp"));
         if (!OperatingSystem.IsWindows())
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, System.IO.File.GetUnixFileMode(File));
     }

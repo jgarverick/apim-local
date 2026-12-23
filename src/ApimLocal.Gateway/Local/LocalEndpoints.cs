@@ -112,6 +112,18 @@ public static class LocalEndpoints
             toggles.Set((body["disabled"] as JArray)?.Select(t => t.ToString()) ?? Enumerable.Empty<string>());
             return Json(new JObject { ["disabled"] = new JArray(toggles.Disabled) });
         });
+        app.MapPut(GatewayContract.Endpoints.TogglePolicy, async (string policy, HttpRequest request, RuntimeToggles toggles) =>
+        {
+            JObject body;
+            try { body = JObject.Parse(await new StreamReader(request.Body).ReadToEndAsync()); }
+            catch (JsonException) { return Results.BadRequest(new { message = "Expected a JSON body with a disabled boolean." }); }
+
+            if (body["disabled"]?.Type != JTokenType.Boolean)
+                return Results.BadRequest(new { message = "Expected a JSON body with a disabled boolean." });
+
+            toggles.SetDisabled(policy, body["disabled"]!.Value<bool>());
+            return Json(new JObject { ["disabled"] = new JArray(toggles.Disabled) });
+        });
 
         // ---- Dev tokens ----
         app.MapGet(GatewayContract.Endpoints.Token, (HttpRequest request, ConfigStore store) =>

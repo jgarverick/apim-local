@@ -83,7 +83,7 @@ export class GatewayHttpError extends Error {
 export class GatewayClient {
   readonly baseUrl: string;
 
-  constructor(baseUrl: string, readonly key?: string, private readonly timeoutMs = 10000) {
+  constructor(baseUrl: string, readonly key?: string, private readonly timeoutMs = 10000, private readonly rejectRedirects = false) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
 
@@ -103,6 +103,7 @@ export class GatewayClient {
         headers: { ...this.headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
+        redirect: this.rejectRedirects ? "error" : "follow",
       });
     } catch (err) {
       const reason = err instanceof Error && err.name === "TimeoutError" ? "timed out" : describe(err);
@@ -164,6 +165,14 @@ export class GatewayClient {
 
   async setToggles(disabled: string[]): Promise<string[]> {
     return (await this.request<{ disabled: string[] }>("PUT", "/_local/api/toggles", { disabled })).disabled;
+  }
+
+  async setPolicyDisabled(policy: string, disabled: boolean): Promise<string[]> {
+    return (await this.request<{ disabled: string[] }>(
+      "PUT",
+      `/_local/api/toggles/${encodeURIComponent(policy)}`,
+      { disabled },
+    )).disabled;
   }
 
   resetRateLimits(): Promise<unknown> {

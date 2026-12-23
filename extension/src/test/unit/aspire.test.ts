@@ -27,8 +27,14 @@ describe("aspire.json", () => {
 
   it("accepts only addresses on this machine", () => {
     for (const url of ["http://localhost:1", "https://127.0.0.1:2", "http://[::1]:3", "http://apim.dev.localhost:4"]) assert.ok(isLoopback(url), url);
-    for (const url of ["http://example.com", "http://127.0.0.1.example.com", "http://localhost.example.com", "file:///etc/passwd", "nope"]) assert.ok(!isLoopback(url), url);
+    for (const url of ["http://example.com", "http://127.0.0.1.example.com", "http://localhost.example.com", "file:///etc/passwd", "http://localhost/api", "http://localhost/?next=/", "http://user@localhost", "nope"]) assert.ok(!isLoopback(url), url);
     assert.deepStrictEqual(parseAspireFile(file({ ...entry, url: "http://example.com" })), []);
+    assert.deepStrictEqual(parseAspireFile(file({ ...entry, url: "http://localhost/_local" })), []);
+  });
+
+  it("uses the parsed origin for discovery requests", () => {
+    const [gateway] = parseAspireFile(file({ ...entry, url: "HTTP://LOCALHOST:80/" }));
+    assert.strictEqual(gateway.url, "http://localhost");
   });
 
   it("drops a container ID that isn't an ID, because it goes on a command line", () => {

@@ -10,7 +10,7 @@ export class AttachRunner implements Runner {
   constructor(private readonly url: string, private readonly key?: string, private readonly aspire?: AspireGateway) {}
 
   async start(): Promise<Connection> {
-    const client = new GatewayClient(this.url, this.key, 5000);
+    const client = new GatewayClient(this.url, this.key, 5000, this.aspire !== undefined);
     const info = await client.info();
     return {
       baseUrl: client.baseUrl,

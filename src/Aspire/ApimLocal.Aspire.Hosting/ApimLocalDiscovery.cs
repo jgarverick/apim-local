@@ -108,7 +108,7 @@ internal static class ApimLocalDiscovery
                 if (await send(cancellationToken) is { Ok: true, Body: { } body }) return body;
             }
             catch (HttpRequestException) { }
-            catch (TaskCanceledException exception) when (exception.InnerException is TimeoutException)
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 if (!warned) logger.LogWarning("The gateway is running but isn't answering, so editors can't find it yet. Still trying.");
                 warned = true;
@@ -204,8 +204,8 @@ internal static class DiscoveryFile
     {
         lock (Gate)
         {
-            if (!File.Exists(file)) return;
             using var held = Hold(file);
+            if (!File.Exists(file)) return;
             var entries = Read(file).Where(e => !Same(e, name, appHostProcessId) && IsRunning(e.AppHostProcessId)).ToList();
             if (entries.Count == 0) File.Delete(file);
             else Write(file, entries);
@@ -224,12 +224,30 @@ internal static class DiscoveryFile
     /// </summary>
     private static FileStream Hold(string file)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var folder = Path.GetDirectoryName(file)!;
+        Directory.CreateDirectory(folder);
         var waited = Stopwatch.StartNew();
+        FileStream held;
         while (true)
         {
-            try { return new FileStream(LockFor(file), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try
+            {
+                held = new FileStream(LockFor(file), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                break;
+            }
             catch (IOException) when (waited.Elapsed < LockTimeout) { Thread.Sleep(20); }
+        }
+
+        try
+        {
+            // Protect the key, lock, and temporary file before any secret is written.
+            EnsureIgnored(folder);
+            return held;
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
         }
     }
 
@@ -237,11 +255,6 @@ internal static class DiscoveryFile
 
     private static void Write(string file, List<DiscoveryEntry> entries)
     {
-        var folder = Path.GetDirectoryName(file)!;
-        // The file holds a management key, so keep the folder out of git even where the repository doesn't ignore it.
-        var ignore = Path.Combine(folder, ".gitignore");
-        if (!File.Exists(ignore)) File.WriteAllText(ignore, "*\n");
-
         // Written whole and then moved into place, so a reader never sees half a file. Only you can read it.
         var temporary = $"{file}.{Environment.ProcessId}.tmp";
         File.Delete(temporary);
@@ -249,6 +262,18 @@ internal static class DiscoveryFile
         if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         using (var stream = new FileStream(temporary, options)) JsonSerializer.Serialize(stream, new Contents(Version, entries), Json);
         File.Move(temporary, file, overwrite: true);
+    }
+
+    private static void EnsureIgnored(string folder)
+    {
+        string[] rules = ["aspire.json", "aspire.lock", "aspire.json.*.tmp"];
+        var ignore = Path.Combine(folder, ".gitignore");
+        var existing = File.Exists(ignore) ? File.ReadAllText(ignore) : "";
+        var lines = existing.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
+        if (lines.TakeLast(rules.Length).SequenceEqual(rules)) return;
+
+        var separator = existing.Length > 0 && !existing.EndsWith('\n') ? Environment.NewLine : "";
+        File.AppendAllText(ignore, separator + string.Join(Environment.NewLine, rules) + Environment.NewLine);
     }
 
     private static bool Same(DiscoveryEntry entry, string name, int appHostProcessId)
