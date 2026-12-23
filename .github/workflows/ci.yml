@@ -59,7 +59,9 @@ jobs:
   # container runtime is needed and the gateway is the one in this commit.
   aspire:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The Windows runner sometimes stops responding during these tests. Then only this limit works: the step
+    # limits below don't fire, and GitHub keeps no log. A normal run takes about 4 minutes.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -74,7 +76,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # Each step's limit is well inside the job's, so a hang fails with its log and dump instead of losing both.
+      # If a test hangs while the runner still responds, the step fails with its log and a dump.
       - name: AppHost tests
         timeout-minutes: 12
         run: >-
