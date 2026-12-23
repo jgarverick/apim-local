@@ -17,12 +17,30 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
   private readonly changed = new vscode.EventEmitter<GatewayNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscriptions: vscode.Disposable[];
+  private pending?: NodeJS.Timeout;
+  private shown: unknown[] = [];
 
   constructor(private readonly controller: GatewayController) {
     this.subscriptions = [
-      controller.onDidChangeConfig(() => this.changed.fire(undefined)),
-      controller.onDidChangeState(() => this.changed.fire(undefined)),
+      controller.onDidChangeConfig(() => this.refresh()),
+      controller.onDidChangeState(() => this.refresh()),
     ];
+  }
+
+  /**
+   * Redraws once for changes that arrive together, and only when they change something this view shows. A redraw replaces
+   * every item, and VS Code drops a click on an item that was just replaced.
+   */
+  private refresh(): void {
+    this.pending ??= setTimeout(() => {
+      this.pending = undefined;
+      const s = this.controller.current;
+      // The view shows everything about a running gateway except whether its event stream is connected.
+      const shown = s.status === "running" ? [...Object.values({ ...s, live: undefined }), this.controller.config] : [];
+      if (shown.length === this.shown.length && shown.every((value, i) => value === this.shown[i])) return;
+      this.shown = shown;
+      this.changed.fire(undefined);
+    }, 0);
   }
 
   getChildren(node?: GatewayNode): GatewayNode[] {
@@ -98,6 +116,7 @@ export class GatewayView implements vscode.TreeDataProvider<GatewayNode>, vscode
   }
 
   dispose(): void {
+    clearTimeout(this.pending);
     this.subscriptions.forEach(d => d.dispose());
     this.changed.dispose();
   }

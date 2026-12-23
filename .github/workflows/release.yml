@@ -1,10 +1,13 @@
 name: Release
 
-# Push a version tag (for example, v1.0.0) to publish, all at that version:
+# Runs for a version tag (for example, v1.0.0) and publishes, all at that version:
 # - the .NET tool to NuGet
 # - a multi-architecture image to ghcr.io/jgarverick/apim-local
 # - the VS Code extension to the Visual Studio Marketplace and Open VSX
 # - a GitHub release with the .nupkg and .vsix attached
+#
+# tag-release.yml creates the tag and starts this workflow when a merged pull
+# request has a release label. Pushing a tag yourself works too.
 #
 # A tag with a pre-release suffix, such as v1.1.0-rc.1, publishes the tool and the
 # image, and attaches the .vsix to the release, but doesn't publish the extension:
@@ -28,6 +31,10 @@ on:
       version:
         description: "Version to build, without the leading v (dry run: nothing is published). Leave empty to use MinVer's version for the commit."
         required: false
+      publish:
+        description: "Publish the tag selected as the ref. tag-release.yml sets this; leave it off for a dry run."
+        type: boolean
+        default: false
 
 # Each job asks for only what it needs.
 permissions:
@@ -60,9 +67,14 @@ jobs:
       - id: v
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
         run: |
           minver=$(minver --tag-prefix v --default-pre-release-identifiers alpha.0)
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          if [ "$INPUT_PUBLISH" = "true" ] && { [ "$GITHUB_REF_TYPE" != "tag" ] || [ -n "$INPUT_VERSION" ]; }; then
+            echo "::error::To publish, select a version tag as the ref and leave the version empty."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$INPUT_PUBLISH" = "true" ]; then
             version="$minver"
             if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
               echo "::error::MinVer computed $version for tag $GITHUB_REF_NAME."
