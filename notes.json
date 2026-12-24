@@ -4,14 +4,7 @@
     "labelling_after": null,
     "investigation_after": null
   },
-  "issues": [
-    {
-      "number": 107,
-      "state": "awaiting_clarification",
-      "updated_at": "2026-12-23",
-      "note": "Requested sanitized build error, command and SDK version; root cause unverified."
-    }
-  ],
+  "issues": [],
   "fixes": [],
   "checks": [
     {
@@ -22,20 +15,26 @@
     },
     {
       "area": "tests",
-      "checked_at": "2026-12-21",
-      "result": "Added FlowPolicyTests (choose, return-response, mock-response, cors) on branch repo-assist/test-flow-policies-20261221; 12 pass. Earlier branches: access-policies (20261220), message-policies (20261221, issue #86 as PR creation was blocked).",
-      "follow_up": "Next gaps: AccessPolicies validate-jwt, IntegrationPolicies, BackendForwarder."
+      "checked_at": "2026-12-24",
+      "result": "IntegrationPolicies value-cache behavior has no focused tests; existing gateway test harness uses subscription credentials.",
+      "follow_up": "Add credential-free tests for value-cache store, lookup and removal."
     },
     {
       "area": "performance",
-      "checked_at": "2026-12-23",
-      "result": "Reviewed GatewaySnapshot routing; per-request grouping is a candidate but no measurable benefit established.",
+      "checked_at": "2026-12-24",
+      "result": "Route matching groups candidate APIs on each request; no measured improvement established.",
       "follow_up": "Benchmark representative routes before proposing a change."
     },
     {
       "area": "repo_assist_prs",
-      "checked_at": "2026-12-23",
-      "result": "No open Repo Assist PRs; open failure report #107 needs sanitized diagnostic details.",
+      "checked_at": "2026-12-24",
+      "result": "No open PRs; issue #107 was closed via #108.",
+      "follow_up": null
+    },
+    {
+      "area": "ci",
+      "checked_at": "2026-12-24",
+      "result": "Reviewed CI and Dependabot configuration; no open dependency PRs or specific low-risk CI improvement identified.",
       "follow_up": null
     }
   ],
