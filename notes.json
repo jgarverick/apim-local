@@ -16,8 +16,8 @@
     {
       "area": "tests",
       "checked_at": "2026-12-24",
-      "result": "IntegrationPolicies value-cache behavior has no focused tests; existing gateway test harness uses subscription credentials.",
-      "follow_up": "Add credential-free tests for value-cache store, lookup and removal."
+      "result": "ValueCache tests added in draft PR (store, lookup, snapshot scope, remove, expiry).",
+      "follow_up": "Drop once the draft PR is merged or closed."
     },
     {
       "area": "performance",
@@ -28,8 +28,8 @@
     {
       "area": "repo_assist_prs",
       "checked_at": "2026-12-24",
-      "result": "No open PRs; issue #107 was closed via #108.",
-      "follow_up": null
+      "result": "One draft PR open (value-cache tests). Issue #107 closed via merged #108.",
+      "follow_up": "Review draft PR."
     },
     {
       "area": "ci",
@@ -39,5 +39,21 @@
     }
   ],
   "completed_actions": [],
-  "priorities": []
+  "priorities": [
+    {
+      "task": 9,
+      "item": "Review draft value-cache tests PR",
+      "note": "Branch repo-assist/tests-value-cache-20261224; drop once merged or closed."
+    },
+    {
+      "task": 8,
+      "item": "Benchmark route matching",
+      "note": "Measure representative routes before proposing any performance change."
+    },
+    {
+      "task": 10,
+      "item": "Roadmap ideas need an issue",
+      "note": "retry policy and WSDL operation reading require a tracked issue before work."
+    }
+  ]
 }
