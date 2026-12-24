@@ -35,7 +35,8 @@ public sealed class OpenApiLinkTests : IDisposable
         }, TestContext.Current.CancellationToken);
 
         await DownloadAsync(port, TimeSpan.FromSeconds(20));
-        await served;
+        // Bounded: if the download gave up first, the listener would wait for a second request forever.
+        await served.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         var document = File.ReadAllText(Path.Combine(_root, "specification.json"));
         Assert.Contains("imported", document);
