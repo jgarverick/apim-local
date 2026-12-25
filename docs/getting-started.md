@@ -101,12 +101,13 @@ docker run --rm -p 8080:8080 \
 1.  Open the control surface at `http://localhost:8080/_local/ui` to see both requests, their
     policy traces, and every stage of the request and response.
 
-1.  Run the smoke test to exercise the sample end to end:
+1.  With the gateway still running, open another terminal at the repository root and run the
+    smoke test to exercise the sample end to end:
 
     ```bash
     ./scripts/smoke.sh
     ```
 
-    To test user and group mapping in an isolated gateway, run
+    From the repository root, to test user and group mapping in an isolated gateway, run
     `bash scripts/test-identity.sh`. To test token exchange and value caching, run
     `bash scripts/test-oauth.sh`. Both require `jq`.
