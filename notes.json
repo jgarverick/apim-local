@@ -20,30 +20,47 @@
       "follow_up": "Benchmark representative routes before proposing a change."
     },
     {
-      "area": "repo_assist_prs",
-      "checked_at": "2026-12-24",
-      "result": "One draft PR open (value-cache tests). Issue #107 closed via merged #108.",
-      "follow_up": "Review draft PR."
-    },
-    {
-      "area": "ci",
-      "checked_at": "2026-12-24",
-      "result": "Reviewed CI and Dependabot configuration; no open dependency PRs or specific low-risk CI improvement identified.",
-      "follow_up": null
-    },
-    {
       "area": "docs",
       "checked_at": "2026-12-25",
       "result": "Getting-started script paths clarified in branch repo-assist/basics-sample-script-paths-20261225.",
       "follow_up": "Review the draft documentation PR."
+    },
+    {
+      "area": "repo_assist_prs",
+      "checked_at": "2026-12-25",
+      "result": "Drafts #109 (value-cache tests) and #110 (sample script paths) both have green checks; no pushes needed.",
+      "follow_up": "Review both drafts."
+    },
+    {
+      "area": "dependencies",
+      "checked_at": "2026-12-25",
+      "result": "Found high-severity GHSA-r5w3-c3gf-w53h on transitive YamlDotNet 18.1.0 via Aspire.Hosting 13.6.5; pinned 18.1.2 in ApimLocal.Aspire.Hosting (new draft PR). Remaining outdated NuGet: Microsoft.Bcl.Cryptography, IdentityModel 8.26, Aspire.Hosting 17 (major, skipped).",
+      "follow_up": "Remove YamlDotNet pin once Aspire.Hosting references 18.1.2+."
+    },
+    {
+      "area": "tooling",
+      "checked_at": "2026-12-25",
+      "result": "dotnet format verify flags whitespace in 4 files (GatewayContext, IntegrationPolicies, TelemetryTests); not enforced in CI, left alone to avoid unrelated churn.",
+      "follow_up": null
+    },
+    {
+      "area": "ci",
+      "checked_at": "2026-12-25",
+      "result": "Action pins current except setup-dotnet v4 tag and docker/build-push-action v6 (latest v7.4.0); Dependabot covers both weekly.",
+      "follow_up": null
     }
   ],
   "completed_actions": [],
   "priorities": [
     {
-      "task": 9,
-      "item": "Review draft value-cache tests PR",
-      "note": "Branch repo-assist/tests-value-cache-20261224; drop once merged or closed."
+      "task": 6,
+      "item": "Review drafts #109 and #110",
+      "note": "Both green; drop entries once merged or closed."
+    },
+    {
+      "task": 4,
+      "item": "Review YamlDotNet pin draft PR",
+      "note": "Remove the pin once Aspire.Hosting references YamlDotNet 18.1.2+."
     },
     {
       "task": 8,
@@ -54,11 +71,6 @@
       "task": 10,
       "item": "Roadmap ideas need an issue",
       "note": "retry policy and WSDL operation reading require a tracked issue before work."
-    },
-    {
-      "task": 7,
-      "item": "Review sample script paths documentation PR",
-      "note": "Branch repo-assist/basics-sample-script-paths-20261225; remove when merged or closed."
     }
   ]
 }
