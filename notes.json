@@ -8,12 +8,6 @@
   "fixes": [],
   "checks": [
     {
-      "area": "docs",
-      "checked_at": "2026-12-20",
-      "result": "Aspire spec today-section was stale vs A0; fixed in branch repo-assist/basics-spec-today-20261220. Doc relative links resolve; policies.md matches registry.",
-      "follow_up": null
-    },
-    {
       "area": "tests",
       "checked_at": "2026-12-24",
       "result": "ValueCache tests added in draft PR (store, lookup, snapshot scope, remove, expiry).",
@@ -36,6 +30,12 @@
       "checked_at": "2026-12-24",
       "result": "Reviewed CI and Dependabot configuration; no open dependency PRs or specific low-risk CI improvement identified.",
       "follow_up": null
+    },
+    {
+      "area": "docs",
+      "checked_at": "2026-12-25",
+      "result": "Getting-started script paths clarified in branch repo-assist/basics-sample-script-paths-20261225.",
+      "follow_up": "Review the draft documentation PR."
     }
   ],
   "completed_actions": [],
@@ -54,6 +54,11 @@
       "task": 10,
       "item": "Roadmap ideas need an issue",
       "note": "retry policy and WSDL operation reading require a tracked issue before work."
+    },
+    {
+      "task": 7,
+      "item": "Review sample script paths documentation PR",
+      "note": "Branch repo-assist/basics-sample-script-paths-20261225; remove when merged or closed."
     }
   ]
 }
