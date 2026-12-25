@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting" Version="13.6.5" />
+    <!-- Aspire.Hosting brings in YamlDotNet 18.1.0, which has GHSA-r5w3-c3gf-w53h (high). Drop this once Aspire.Hosting references 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <Target Name="SetApimLocalTaggedBuildMetadata" BeforeTargets="GetAssemblyAttributes">
