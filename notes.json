@@ -9,15 +9,15 @@
   "checks": [
     {
       "area": "tests",
-      "checked_at": "2026-12-24",
-      "result": "ValueCache tests added in draft PR (store, lookup, snapshot scope, remove, expiry).",
-      "follow_up": "Drop once the draft PR is merged or closed."
+      "checked_at": "2026-12-26",
+      "result": "GatewaySnapshot routing lacks focused tests; the gateway test project copies its Artifacts tree, so this run could not establish permitted test inputs.",
+      "follow_up": "See issue #112; validate routing tests with known-safe inputs."
     },
     {
       "area": "performance",
-      "checked_at": "2026-12-24",
-      "result": "Route matching groups candidate APIs on each request; no measured improvement established.",
-      "follow_up": "Benchmark representative routes before proposing a change."
+      "checked_at": "2026-12-26",
+      "result": "GatewaySnapshot groups route candidates per request; no benchmark or measured improvement established.",
+      "follow_up": "Benchmark representative routes using known-safe inputs before proposing a change."
     },
     {
       "area": "docs",
@@ -75,7 +75,7 @@
     {
       "task": 9,
       "item": "Add focused GatewaySnapshot routing tests",
-      "note": "Cover longest-prefix selection, version matching, and OPTIONS fallback; validate in an environment where test inputs are known safe."
+      "note": "Issue #112: test project copies Artifacts; validate longest-prefix, version, and OPTIONS routing in an environment with known-safe test inputs."
     }
   ]
 }
