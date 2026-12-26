@@ -71,6 +71,11 @@
       "task": 10,
       "item": "Roadmap ideas need an issue",
       "note": "retry policy and WSDL operation reading require a tracked issue before work."
+    },
+    {
+      "task": 9,
+      "item": "Add focused GatewaySnapshot routing tests",
+      "note": "Cover longest-prefix selection, version matching, and OPTIONS fallback; validate in an environment where test inputs are known safe."
     }
   ]
 }
