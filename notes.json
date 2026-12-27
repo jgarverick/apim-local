@@ -28,13 +28,13 @@
     {
       "area": "docs",
       "checked_at": "2026-12-27",
-      "result": "smoke.sh committed as 644 while getting-started says ./scripts/smoke.sh; fixed mode in new draft PR (branch repo-assist/basics-smoke-script-exec-20261227). Live smoke run denied by sandbox, unverified.",
+      "result": "Getting-started, policies, reference, and relative links verified against code (endpoints, keys, CLI options, no-op policy list). Live smoke run denied by sandbox; unverified.",
       "follow_up": "Maintainer to run smoke.sh against a live gateway."
     },
     {
       "area": "repo_assist_prs",
       "checked_at": "2026-12-27",
-      "result": "Drafts #109, #110, #111 all have green checks; mergeable_state blocked (drafts). No pushes needed.",
+      "result": "Drafts #109, #110, #111, #113 open; each branch is 0 behind main and merges cleanly.",
       "follow_up": "Review drafts."
     },
     {
@@ -48,8 +48,8 @@
   "priorities": [
     {
       "task": 6,
-      "item": "Review drafts #109, #110, #111, and new smoke.sh mode PR",
-      "note": "All green; drop entries once merged or closed."
+      "item": "Review drafts #109, #110, #111, #113",
+      "note": "Branches current with main, no conflicts; drop entries once merged or closed."
     },
     {
       "task": 4,
@@ -59,12 +59,12 @@
     {
       "task": 9,
       "item": "Add focused GatewaySnapshot routing tests",
-      "note": "Issue #112 is an auto-filed failure report; routing tests need a safe test setup."
+      "note": "Issue #112 is an auto-filed failure report; needs known-safe test inputs."
     },
     {
       "task": 10,
-      "item": "Roadmap ideas need an issue",
-      "note": "retry policy and WSDL operation reading require a tracked issue before work."
+      "item": "Roadmap retry and WSDL ideas need a tracked issue before work",
+      "note": "No existing issues found. retry/wait are unimplemented per docs/policies.md; the WebApplicationFactory harness already exists in GatewayHost.cs, so that roadmap idea is stale."
     }
   ]
 }
