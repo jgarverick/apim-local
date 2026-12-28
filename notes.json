@@ -2,16 +2,16 @@
   "version": 1,
   "cursors": {
     "labelling_after": null,
-    "investigation_after": null
+    "investigation_after": 112
   },
   "issues": [],
   "fixes": [],
   "checks": [
     {
       "area": "tests",
-      "checked_at": "2026-12-26",
-      "result": "GatewaySnapshot routing lacks focused tests; the gateway test project copies its Artifacts tree, so this run could not establish permitted test inputs.",
-      "follow_up": "See issue #112; validate routing tests with known-safe inputs."
+      "checked_at": "2026-12-28",
+      "result": "GatewaySnapshot.Match routing now covered by in-memory tests in a draft PR; full gateway suite 121/121.",
+      "follow_up": "Maintainer to review; Artifacts-based tests still unverified."
     },
     {
       "area": "performance",
@@ -57,14 +57,14 @@
       "note": "Pin added in #111."
     },
     {
-      "task": 9,
-      "item": "Add focused GatewaySnapshot routing tests",
-      "note": "Issue #112 is an auto-filed failure report; needs known-safe test inputs."
-    },
-    {
       "task": 10,
       "item": "Roadmap retry and WSDL ideas need a tracked issue before work",
       "note": "No existing issues found. retry/wait are unimplemented per docs/policies.md; the WebApplicationFactory harness already exists in GatewayHost.cs, so that roadmap idea is stale."
+    },
+    {
+      "task": 9,
+      "item": "Review routing-test draft PR for #112 (branch repo-assist/tests-gateway-routing-20261228)",
+      "note": "Opened 2026-12-28. Do not duplicate routing tests until merged or closed."
     }
   ]
 }
