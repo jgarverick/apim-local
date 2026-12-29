@@ -15,9 +15,9 @@
     },
     {
       "area": "ci",
-      "checked_at": "2026-12-27",
-      "result": "CI pins setup-dotnet@v4 and upload-artifact@v4; setup-node@v7 and checkout@v7 already current on main.",
-      "follow_up": null
+      "checked_at": "2026-12-29",
+      "result": "Dependabot PRs #117-#121 cover action upgrades; #122 overlaps IdentityModel draft #115. Release Docker changes cannot be validated here without Docker.",
+      "follow_up": "Review existing upgrades and avoid duplicate IdentityModel changes."
     },
     {
       "area": "dependencies",
@@ -28,8 +28,8 @@
     {
       "area": "tests",
       "checked_at": "2026-12-29",
-      "result": "Added a test that a failed reload keeps serving the previous configuration; mutation check confirmed it fails when the snapshot is cleared. Gateway suite 111/111 on this branch.",
-      "follow_up": "Review the draft PR; GatewaySnapshot routing tests in #114 still pending review."
+      "result": "Reviewed SSE parser and URL-template tests; routing and reload coverage already proposed in #114 and #116. Gateway test project copies the entire Artifacts tree, so safe inputs for new gateway test runs remain unverified.",
+      "follow_up": "Review #114 and #116."
     },
     {
       "area": "performance",
@@ -53,8 +53,8 @@
     },
     {
       "task": 6,
-      "item": "Review reload-keeps-serving test draft (this run)",
-      "note": "Branch repo-assist/tests-reload-keeps-serving-20261229."
+      "item": "Review reload-keeps-serving test draft #116",
+      "note": "Drop when merged or closed."
     },
     {
       "task": 4,
