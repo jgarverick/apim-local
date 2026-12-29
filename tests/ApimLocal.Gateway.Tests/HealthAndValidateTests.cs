@@ -47,6 +47,28 @@ public sealed class HealthAndValidateTests
     }
 
     [Fact]
+    public async Task A_failed_reload_keeps_serving_requests_from_the_previous_configuration()
+    {
+        await using var gateway = new GatewayHost();
+        var policy = Path.Combine(gateway.Artifacts, "apis", "telemetry", "policy.xml");
+        var good = await File.ReadAllTextAsync(policy, TestContext.Current.CancellationToken);
+        var store = gateway.Services.GetRequiredService<ConfigStore>();
+        var previous = store.Current;
+
+        await File.WriteAllTextAsync(policy, good.Replace("</inbound>", "<set-header name=\"x\"><value>@(context.Nope)</value></set-header></inbound>"),
+            TestContext.Current.CancellationToken);
+        await store.ReloadAsync("test");
+
+        Assert.NotEmpty(store.LoadErrors);
+        Assert.Same(previous, store.Current);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/telemetry/items/1");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", GatewayHost.SubscriptionKey);
+        var response = await gateway.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Validate_passes_a_clean_folder_and_reports_a_broken_expression_with_its_file_and_line()
     {
         await using var gateway = new GatewayHost();
