@@ -8,18 +8,6 @@
   "fixes": [],
   "checks": [
     {
-      "area": "tests",
-      "checked_at": "2026-12-28",
-      "result": "GatewaySnapshot.Match routing now covered by in-memory tests in a draft PR; full gateway suite 121/121.",
-      "follow_up": "Maintainer to review; Artifacts-based tests still unverified."
-    },
-    {
-      "area": "performance",
-      "checked_at": "2026-12-26",
-      "result": "GatewaySnapshot groups route candidates per request; no benchmark or measured improvement established.",
-      "follow_up": "Benchmark representative routes using known-safe inputs before proposing a change."
-    },
-    {
       "area": "docs",
       "checked_at": "2026-12-27",
       "result": "Getting-started, policies, reference, and relative links verified against code (endpoints, keys, CLI options, no-op policy list). Live smoke run denied by sandbox; unverified.",
@@ -38,9 +26,21 @@
       "follow_up": "Review the bump PR. Remove YamlDotNet pin after Aspire.Hosting references 18.1.2+."
     },
     {
+      "area": "tests",
+      "checked_at": "2026-12-29",
+      "result": "Added a test that a failed reload keeps serving the previous configuration; mutation check confirmed it fails when the snapshot is cleared. Gateway suite 111/111 on this branch.",
+      "follow_up": "Review the draft PR; GatewaySnapshot routing tests in #114 still pending review."
+    },
+    {
+      "area": "performance",
+      "checked_at": "2026-12-29",
+      "result": "Measured GatewaySnapshot.Match in Release: about 0.1 to 3 microseconds per request across 1 to 50 APIs. Too small to justify a change next to the HTTP pipeline. No change proposed.",
+      "follow_up": null
+    },
+    {
       "area": "repo_assist_prs",
-      "checked_at": "2026-12-28",
-      "result": "Open drafts #109, #110, #111, #113, #114; CodeQL and Semgrep green on all five.",
+      "checked_at": "2026-12-29",
+      "result": "Open drafts #109, #110, #111, #113, #114, #115; CodeQL and Semgrep green on all six. New draft for the reload test opened this run.",
       "follow_up": "Review drafts."
     }
   ],
@@ -48,8 +48,13 @@
   "priorities": [
     {
       "task": 6,
-      "item": "Review drafts #109, #110, #111, #113",
-      "note": "Branches current with main, no conflicts; drop entries once merged or closed."
+      "item": "Review drafts #109, #110, #111, #113, #114, #115",
+      "note": "Drop entries once merged or closed."
+    },
+    {
+      "task": 6,
+      "item": "Review reload-keeps-serving test draft (this run)",
+      "note": "Branch repo-assist/tests-reload-keeps-serving-20261229."
     },
     {
       "task": 4,
@@ -59,12 +64,7 @@
     {
       "task": 10,
       "item": "Roadmap retry and WSDL ideas need a tracked issue before work",
-      "note": "No existing issues found. retry/wait are unimplemented per docs/policies.md; the WebApplicationFactory harness already exists in GatewayHost.cs, so that roadmap idea is stale."
-    },
-    {
-      "task": 6,
-      "item": "Review routing-test draft PR #114 for #112",
-      "note": "Issue #112 remains open until maintainer runs scripts/smoke.sh live."
+      "note": "No existing issues found. The WebApplicationFactory harness already exists in GatewayHost.cs, so the earlier harness idea is stale."
     }
   ]
 }
