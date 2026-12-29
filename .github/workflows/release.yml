@@ -174,7 +174,7 @@ jobs:
             type=raw,value=latest,enable=${{ needs.version.outputs.publish == 'true' && !contains(needs.version.outputs.version, '-') }}
       # Build one platform first, to check the image reports the tag's version before anything is pushed.
       - name: Build for the version check
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -190,7 +190,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://localhost:18080/_local/api/info > info.json 2>/dev/null && break; sleep 1; done
           docker rm -f check
           jq -e --arg v "$VERSION" '(.version | split("+")[0]) == $v' info.json
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
