@@ -72,6 +72,32 @@ describe("operationsToHttpFile", () => {
     assert.strictEqual(variableName("order-id"), "order_id");
     assert.strictEqual(variableName("1st"), "p_1st");
   });
+
+  it("keeps parameters whose names normalize alike apart", () => {
+    const api: ApiInfo = { ...shop, operations: [
+      { id: "a", name: "A", method: "GET", urlTemplate: "/orders/{order-id}" },
+      { id: "b", name: "B", method: "GET", urlTemplate: "/orders/{order_id}" },
+    ] };
+    const text = operationsToHttpFile(api, api.operations, { baseUrl: "http://localhost:8080", params: { "order-id": "7", order_id: "9" } });
+    const [a, b] = parseHttpFile(text);
+    assert.match(text, /^@order_id = 7$/m);
+    assert.match(text, /^@order_id_2 = 9$/m);
+    assert.strictEqual(a.url, "http://localhost:8080/shop/orders/7");
+    assert.strictEqual(b.url, "http://localhost:8080/shop/orders/9");
+  });
+
+  it("does not redeclare the file's built-in variables", () => {
+    const api: ApiInfo = { ...shop, operations: [
+      { id: "a", name: "A", method: "GET", urlTemplate: "/orders/{baseUrl}/{token}" },
+    ] };
+    const text = operationsToHttpFile(api, api.operations, { baseUrl: "http://localhost:8080", token: "t", params: { baseUrl: "x", token: "y" } });
+    const [r] = parseHttpFile(text);
+    assert.match(text, /^@baseUrl = http:\/\/localhost:8080$/m);
+    assert.match(text, /^@baseUrl_2 = x$/m);
+    assert.match(text, /^@token = t$/m);
+    assert.match(text, /^@token_2 = y$/m);
+    assert.strictEqual(r.url, "http://localhost:8080/shop/orders/x/y");
+  });
 });
 
 describe("parseHttpFile with Copy as .http", () => {

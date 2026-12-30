@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix **Export as .http** giving two template parameters the same variable when their names differ only in
+  punctuation, such as `{order-id}` and `{order_id}`, or a parameter named like a built-in variable, such as `{token}`.
+
 ## 1.3.0
 
 - Attach to a gateway that an Aspire AppHost started, with **APIM Local: Attach to Aspire**. The extension
