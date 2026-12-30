@@ -2,7 +2,7 @@
   "version": 1,
   "cursors": {
     "labelling_after": null,
-    "investigation_after": null
+    "investigation_after": 123
   },
   "issues": [],
   "fixes": [],
@@ -39,43 +39,38 @@
     },
     {
       "area": "repo_assist_prs",
-      "checked_at": "2026-12-29",
-      "result": "Open drafts #109, #110, #111, #113, #114, #115; CodeQL and Semgrep green on all six. New draft for the reload test opened this run.",
+      "checked_at": "2026-12-30",
+      "result": "Open drafts #109, #110, #111, #113, #114, #115, #116; all have green CodeQL/Semgrep and no failing checks. Draft for #123 requested this run.",
       "follow_up": "Review drafts."
     },
     {
       "area": "code",
       "checked_at": "2026-12-30",
-      "result": "Static review found HTTP export variable collisions for normalized and reserved parameter names; filed an issue.",
-      "follow_up": "Implement unique variable names with credential-free focused regression tests."
+      "result": "HTTP export variable collisions (#123) fixed in a draft PR; unit tests added.",
+      "follow_up": "Review the #123 draft PR."
     }
   ],
   "completed_actions": [],
   "priorities": [
     {
       "task": 6,
-      "item": "Review drafts #109, #110, #111, #113, #114, #115",
+      "item": "Review drafts #109, #110, #111, #113, #114, #115, #116",
       "note": "Drop entries once merged or closed."
     },
     {
-      "task": 6,
-      "item": "Review reload-keeps-serving test draft #116",
-      "note": "Drop when merged or closed."
+      "task": 3,
+      "item": "Review draft PR for #123 (HTTP export unique variables)",
+      "note": "Drop once merged or closed. Close #123 when merged."
     },
     {
       "task": 4,
       "item": "Remove YamlDotNet pin after Aspire.Hosting references 18.1.2+",
-      "note": "Pin added in #111."
+      "note": "Pin added in #111; Aspire CLI missing here, verify in CI."
     },
     {
       "task": 10,
       "item": "Roadmap retry and WSDL ideas need a tracked issue before work",
-      "note": "No existing issues found. The WebApplicationFactory harness already exists in GatewayHost.cs, so the earlier harness idea is stale."
-    },
-    {
-      "task": 3,
-      "item": "Fix HTTP export parameter variable collisions",
-      "note": "Issue filed 2026-12-30; search open issues by title before attempting."
+      "note": "No existing issues found."
     }
   ]
 }
