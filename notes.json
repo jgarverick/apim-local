@@ -2,7 +2,7 @@
   "version": 1,
   "cursors": {
     "labelling_after": null,
-    "investigation_after": 112
+    "investigation_after": null
   },
   "issues": [],
   "fixes": [],
@@ -42,6 +42,12 @@
       "checked_at": "2026-12-29",
       "result": "Open drafts #109, #110, #111, #113, #114, #115; CodeQL and Semgrep green on all six. New draft for the reload test opened this run.",
       "follow_up": "Review drafts."
+    },
+    {
+      "area": "code",
+      "checked_at": "2026-12-30",
+      "result": "Static review found HTTP export variable collisions for normalized and reserved parameter names; filed an issue.",
+      "follow_up": "Implement unique variable names with credential-free focused regression tests."
     }
   ],
   "completed_actions": [],
@@ -65,6 +71,11 @@
       "task": 10,
       "item": "Roadmap retry and WSDL ideas need a tracked issue before work",
       "note": "No existing issues found. The WebApplicationFactory harness already exists in GatewayHost.cs, so the earlier harness idea is stale."
+    },
+    {
+      "task": 3,
+      "item": "Fix HTTP export parameter variable collisions",
+      "note": "Issue filed 2026-12-30; search open issues by title before attempting."
     }
   ]
 }
