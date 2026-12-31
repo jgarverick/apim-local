@@ -4,8 +4,30 @@
     "labelling_after": null,
     "investigation_after": null
   },
-  "issues": [],
-  "fixes": [],
+  "issues": [
+    {
+      "number": 123,
+      "state": "commented",
+      "updated_at": "2026-12-31",
+      "note": "Draft PR #125 fixes this; awaiting maintainer review. Close when #125 merges."
+    },
+    {
+      "number": 112,
+      "state": "deferred",
+      "updated_at": "2026-12-31",
+      "note": "Routing tests delivered in #114; live smoke run needs a maintainer. Act only on new human comments."
+    }
+  ],
+  "fixes": [
+    {
+      "issue": 123,
+      "pr": 125,
+      "branch": "repo-assist/fix-issue-123-http-export-variables-4dfa3c6e68ce2971",
+      "status": "open",
+      "updated_at": "2026-12-31",
+      "note": "Unit tests added; checks green; merges cleanly into main."
+    }
+  ],
   "checks": [
     {
       "area": "docs",
@@ -40,7 +62,7 @@
     {
       "area": "repo_assist_prs",
       "checked_at": "2026-12-31",
-      "result": "Drafts #109, #110, #111, #113, #114, #115, #116, and #125 have successful reported checks; mergeability is blocked, not dirty.",
+      "result": "All 8 open PRs (#109, #110, #111, #113, #114, #115, #116, #125) have green checks and merge cleanly into main. No pushes needed.",
       "follow_up": "Review drafts; #125 addresses #123."
     },
     {
@@ -54,18 +76,18 @@
   "priorities": [
     {
       "task": 6,
-      "item": "Review drafts #109, #110, #111, #113, #114, #115, #116",
+      "item": "Review drafts #109, #110, #111, #113, #114, #115, #116, #125",
       "note": "Drop entries once merged or closed."
     },
     {
       "task": 3,
-      "item": "Review #125 for #123 (HTTP export unique variables)",
-      "note": "Drop once merged or closed. Close #123 when merged."
+      "item": "Close #123 once #125 merges",
+      "note": "#125 addresses #123 (HTTP export unique variables)."
     },
     {
       "task": 4,
       "item": "Remove YamlDotNet pin after Aspire.Hosting references 18.1.2+",
-      "note": "Pin added in #111; Aspire CLI missing here, verify in CI."
+      "note": "Pin added in #111; verify in CI."
     },
     {
       "task": 10,
