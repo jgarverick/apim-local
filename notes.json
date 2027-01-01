@@ -61,9 +61,9 @@
     },
     {
       "area": "repo_assist_prs",
-      "checked_at": "2026-12-31",
-      "result": "All 8 open PRs (#109, #110, #111, #113, #114, #115, #116, #125) have green checks and merge cleanly into main. No pushes needed.",
-      "follow_up": "Review drafts; #125 addresses #123."
+      "checked_at": "2027-01-01",
+      "result": "All 8 open drafts have successful reported check runs and merge cleanly against main; no PR updates needed.",
+      "follow_up": "Review drafts #109, #110, #111, #113, #114, #115, #116, #125."
     },
     {
       "area": "code",
