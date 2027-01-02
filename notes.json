@@ -61,8 +61,8 @@
     },
     {
       "area": "repo_assist_prs",
-      "checked_at": "2027-01-01",
-      "result": "All 8 open drafts have successful reported check runs and merge cleanly against main; no PR updates needed.",
+      "checked_at": "2027-01-02",
+      "result": "All 8 open drafts still have successful check runs; main has had no commits since 2026-12-30; mergeable state not re-verified this run (#125 reported blocked, likely draft gating). No PR updates needed.",
       "follow_up": "Review drafts #109, #110, #111, #113, #114, #115, #116, #125."
     },
     {
